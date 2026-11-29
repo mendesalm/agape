@@ -858,14 +858,39 @@ export function Comandas() {
                   </div>
 
                   <div className="space-y-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setAbaAtiva('cardapio')}
-                      className="w-full py-3.5 rounded-2xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition"
-                    >
-                      <CheckCircle2 size={18} />
-                      <span>Confirmar e Iniciar Pedidos →</span>
-                    </button>
+                    {totalItensBandeja > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={enviandoBandeja}
+                          onClick={lancarBandejaNaComanda}
+                          className="w-full py-3.5 rounded-2xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition disabled:opacity-50"
+                        >
+                          <ShoppingBag size={18} />
+                          <span>
+                            {enviandoBandeja
+                              ? 'Lançando Bandeja...'
+                              : `Lançar ${totalItensBandeja} itens • R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} →`}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAbaAtiva('cardapio')}
+                          className="w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 text-xs font-bold text-slate-200 transition"
+                        >
+                          + Adicionar mais itens ao Cardápio
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAbaAtiva('cardapio')}
+                        className="w-full py-3.5 rounded-2xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition"
+                      >
+                        <CheckCircle2 size={18} />
+                        <span>Confirmar e Iniciar Pedidos →</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={finalizarAtendimentoBalcao}
@@ -1054,7 +1079,7 @@ export function Comandas() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-black text-white truncate">
-                      {comandaBalcaoAtiva ? `#${comandaBalcaoAtiva.id} • ${comandaBalcaoAtiva.nome_cliente}` : 'Nenhuma comanda ativa'}
+                      {comandaBalcaoAtiva ? `#${comandaBalcaoAtiva.id} • ${comandaBalcaoAtiva.nome_cliente}` : 'Bandeja Livre • Monte o pedido'}
                     </span>
                   </div>
                   <div className="text-[10px] text-cyan-300 truncate">
@@ -1062,15 +1087,25 @@ export function Comandas() {
                       ? `Retirando: ${retiranteSelecionado.nome} (${retiranteSelecionado.parentesco})`
                       : comandaBalcaoAtiva
                       ? 'Retirando: Titular'
-                      : 'Identifique um cliente na aba Comanda'}
+                      : 'Passe os produtos e identifique o cliente ao finalizar'}
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="text-[10px] text-slate-400">Acumulado: <strong className="text-white">R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')}</strong></div>
-                  {saldoCarteiraAtivo !== null && (
-                    <div className="text-[10px] text-emerald-400 font-bold">Saldo: R$ {Number(saldoCarteiraAtivo).toFixed(2).replace('.', ',')}</div>
-                  )}
-                </div>
+                {comandaBalcaoAtiva ? (
+                  <div className="text-right shrink-0">
+                    <div className="text-[10px] text-slate-400">Acumulado: <strong className="text-white">R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')}</strong></div>
+                    {saldoCarteiraAtivo !== null && (
+                      <div className="text-[10px] text-emerald-400 font-bold">Saldo: R$ {Number(saldoCarteiraAtivo).toFixed(2).replace('.', ',')}</div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva('comanda')}
+                    className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-[10px] font-bold transition"
+                  >
+                    Identificar →
+                  </button>
+                )}
               </div>
 
               {/* BUSCA + SCANNER */}
@@ -1202,19 +1237,31 @@ export function Comandas() {
                     </div>
                     <div>
                       <div className="text-xs font-bold text-white">Bandeja: {totalItensBandeja} itens</div>
-                      <div className="text-[10px] text-slate-400">Prontos para lançar</div>
+                      <div className="text-[10px] text-slate-400">
+                        {comandaBalcaoAtiva ? 'Prontos para lançar' : `R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} • Aguardando cliente`}
+                      </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={enviandoBandeja}
-                    onClick={lancarBandejaNaComanda}
-                    className="px-4 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition disabled:opacity-50"
-                  >
-                    {enviandoBandeja
-                      ? 'Lançando...'
-                      : `Lançar ${totalItensBandeja} • R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} →`}
-                  </button>
+                  {comandaBalcaoAtiva ? (
+                    <button
+                      type="button"
+                      disabled={enviandoBandeja}
+                      onClick={lancarBandejaNaComanda}
+                      className="px-4 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition disabled:opacity-50"
+                    >
+                      {enviandoBandeja
+                        ? 'Lançando...'
+                        : `Lançar ${totalItensBandeja} • R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} →`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAbaAtiva('comanda')}
+                      className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090d16] font-black text-xs transition"
+                    >
+                      Identificar Cliente & Lançar →
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1408,7 +1455,7 @@ export function Comandas() {
               id: 'cardapio' as AbaStitch,
               label: 'Cardápio',
               icon: UtensilsCrossed,
-              requerCliente: true,
+              requerCliente: false,
               badge: totalItensBandeja > 0 ? String(totalItensBandeja) : null,
               badgeCor: 'bg-[#10b981] text-[#022c22]',
             },
