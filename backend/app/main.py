@@ -23,6 +23,7 @@ from app.api.routers.checkout_router import router as checkout_router
 from app.api.routers.cartao_router import router as cartao_router
 from app.api.routers.metagob_router import router as metagob_router
 from app.api.routers.catalogo_mestre_router import router as catalogo_mestre_router
+from app.api.routers.realtime_router import router as realtime_router
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -40,9 +41,11 @@ async def lifespan(app: FastAPI):
             from app.models.produto import Produto
             from app.models.cliente import Cliente
             from app.models.usuario import Usuario
+            from app.models.estabelecimento import Estabelecimento
             tabela_prod = Produto.__tablename__
             tabela_cli = Cliente.__tablename__
             tabela_usr = Usuario.__tablename__
+            tabela_est = Estabelecimento.__tablename__
             insp = inspect(sync_conn)
             colunas_produtos = {c["name"] for c in insp.get_columns(tabela_prod)}
             if "codigos_barras_alternativos" not in colunas_produtos:
@@ -77,6 +80,12 @@ async def lifespan(app: FastAPI):
                 sync_conn.execute(text(f"ALTER TABLE {tabela_usr} ADD COLUMN familiar_esigma_id INTEGER NULL"))
             if "obreiro_responsavel_id" not in colunas_usuarios:
                 sync_conn.execute(text(f"ALTER TABLE {tabela_usr} ADD COLUMN obreiro_responsavel_id INTEGER NULL"))
+
+            colunas_est = {c["name"] for c in insp.get_columns(tabela_est)}
+            if "point_device_id" not in colunas_est:
+                sync_conn.execute(text(f"ALTER TABLE {tabela_est} ADD COLUMN point_device_id VARCHAR(80) NULL"))
+            if "impressora_rede_ip" not in colunas_est:
+                sync_conn.execute(text(f"ALTER TABLE {tabela_est} ADD COLUMN impressora_rede_ip VARCHAR(45) NULL"))
 
         await conn.run_sync(_migrar_colunas_pendentes)
         logger.info("Tabelas do banco de dados sincronizadas.")
@@ -129,6 +138,7 @@ app.include_router(checkout_router)
 app.include_router(cartao_router)
 app.include_router(metagob_router)
 app.include_router(catalogo_mestre_router)
+app.include_router(realtime_router)
 
 @app.get("/", tags=["Healthcheck"])
 async def root():

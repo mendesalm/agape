@@ -29,6 +29,11 @@ import { LeitorQrCameraModal } from '../components/LeitorQrCameraModal';
 import { ProdutoGlassThumb } from '../components/ProdutoGlassThumb';
 import { FecharComandaModal } from '../components/FecharComandaModal';
 import { ComprovanteTermicoModal, type DadosComprovante } from '../components/ComprovanteTermicoModal';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
+import type { BarcodeAction } from '../services/barcodeRouter';
+import { getRuntimeConfig } from '../config/runtimeProfile';
+import { emitirFeedbackBip } from '../services/cameraScannerService';
 
 interface ItemComanda {
   id: number;
@@ -137,9 +142,112 @@ export function Comandas() {
 
   const inputCartaoRef = useRef<HTMLInputElement>(null);
 
+  const [isKioskLayout, setIsKioskLayout] = useState<boolean>(() => {
+    const cfg = getRuntimeConfig();
+    return cfg.profile === 'KIOSK_TABLET' && cfg.isLandscapeTablet;
+  });
+
   useEffect(() => {
     carregarDados();
+    const onResize = () => {
+      const cfg = getRuntimeConfig();
+      setIsKioskLayout(cfg.profile === 'KIOSK_TABLET' && cfg.isLandscapeTablet);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  // Timer de inatividade no modo Kiosk (90s sem interação retorna ao estado inicial)
+  useEffect(() => {
+    if (!isKioskLayout || isModalFecharOpen || isCameraAberta || modoCadastro1D) return;
+    if (!comandaBalcaoAtiva && Object.keys(bandeja).length === 0) return;
+
+    let timer = window.setTimeout(() => {
+      finalizarAtendimentoBalcao();
+    }, 90000);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        finalizarAtendimentoBalcao();
+      }, 90000);
+    };
+
+    window.addEventListener('pointerdown', resetTimer);
+    window.addEventListener('keydown', resetTimer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', resetTimer);
+      window.removeEventListener('keydown', resetTimer);
+    };
+  }, [isKioskLayout, isModalFecharOpen, isCameraAberta, modoCadastro1D, comandaBalcaoAtiva, bandeja]);
+
+  const handleBarcodeAction = async (action: BarcodeAction) => {
+    emitirFeedbackBip();
+    if (action.kind === 'ADMIN_ACTION') {
+      if (action.action === 'ESTOQUE') {
+        window.location.href = '/logistica';
+      } else if (action.action === 'MENU') {
+        setIsModalComandasAbertas(true);
+      }
+      return;
+    }
+
+    if (action.kind === 'PRODUCT') {
+      try {
+        const res = await api.get(`/produtos/codigo/${encodeURIComponent(action.code)}`);
+        if (res.data?.id) {
+          alterarBandeja(res.data.id, 1);
+          setSucessoFeedback(`+1 ${res.data.nome} adicionado à bandeja!`);
+          setTimeout(() => setSucessoFeedback(null), 2500);
+          if (abaAtiva === 'comanda' && !comandaBalcaoAtiva) {
+            setAbaAtiva('cardapio');
+          }
+        }
+      } catch {
+        alert(`Produto com código "${action.code}" não encontrado.`);
+      }
+      return;
+    }
+
+    if (action.kind === 'CLIENT_OR_COMANDA') {
+      setCartaoClienteInput(action.code);
+      await handleIdentificarClienteBalcao(undefined, action.code);
+      return;
+    }
+
+    // Fallback: se está na aba Cardápio tenta produto; senão tenta identificar cliente
+    if (action.code) {
+      if (abaAtiva === 'cardapio') {
+        try {
+          const res = await api.get(`/produtos/codigo/${encodeURIComponent(action.code)}`);
+          if (res.data?.id) {
+            alterarBandeja(res.data.id, 1);
+            setSucessoFeedback(`+1 ${res.data.nome} adicionado à bandeja!`);
+            setTimeout(() => setSucessoFeedback(null), 2500);
+            return;
+          }
+        } catch {
+          // Segue para tentativa de cliente
+        }
+      }
+      setCartaoClienteInput(action.code);
+      await handleIdentificarClienteBalcao(undefined, action.code);
+    }
+  };
+
+  useBarcodeScanner({
+    enabled: !isCameraAberta && !isModalFecharOpen && !modoCadastro1D,
+    onScan: handleBarcodeAction,
+  });
+
+  useRealtimeEvents({
+    onEvent: (ev) => {
+      if (ev.type === 'COMANDA_UPDATE' || ev.type === 'PAYMENT_UPDATE') {
+        carregarDados();
+      }
+    },
+  });
 
   const carregarDados = async () => {
     try {
@@ -467,7 +575,7 @@ export function Comandas() {
 
   return (
     <div className="h-[calc(100vh-3.5rem)] bg-[#090d16] text-slate-100 flex flex-col items-center justify-between px-3 py-3 sm:py-5 overflow-hidden">
-      <div className="w-full max-w-md flex-1 min-h-0 flex flex-col justify-between bg-[#0f131c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
+      <div className={`w-full ${isKioskLayout ? 'max-w-5xl' : 'max-w-md'} flex-1 min-h-0 flex flex-col justify-between bg-[#0f131c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl transition-all`}>
         {/* TOP HEADER PADRÃO STITCH (TELA 1) */}
         <header className="px-4 py-3 bg-[#0a0e17] border-b border-white/10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1164,7 +1272,8 @@ export function Comandas() {
                 ) : produtosFiltradosMenu.length === 0 ? (
                   <div className="py-10 text-center text-xs text-slate-400">Nenhum produto com estoque disponível.</div>
                 ) : (
-                  produtosFiltradosMenu.map((prod) => {
+                  <div className={isKioskLayout ? 'grid grid-cols-2 lg:grid-cols-3 gap-2.5' : 'space-y-2'}>
+                    {produtosFiltradosMenu.map((prod) => {
                     const qtd = bandeja[prod.id] || 0;
                     const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
                     return (
@@ -1224,7 +1333,8 @@ export function Comandas() {
                         )}
                       </div>
                     );
-                  })
+                  })}
+                  </div>
                 )}
               </div>
 

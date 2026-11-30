@@ -22,6 +22,8 @@ class Estabelecimento(Base):
     logo_url = Column(String(255), nullable=True)
     ativo = Column(Boolean, default=True)
     modo_operacao = Column(Enum(ModoOperacao), default=ModoOperacao.HIBRIDO, nullable=False)
+    point_device_id = Column(String(80), nullable=True)
+    impressora_rede_ip = Column(String(45), nullable=True)
     data_cadastro = Column(DateTime, default=datetime.utcnow)
 
     # Relacionamentos

@@ -52,3 +52,37 @@ async def asaas_webhook(request: Request, db: AsyncSession = Depends(obter_sessa
         return {"status": "sucesso", "acao": "bloqueado"}
 
     return {"status": "recebido_sem_acao"}
+
+
+@router.post("/mercadopago")
+async def mercadopago_webhook(
+    request: Request,
+    x_signature: str | None = Header(default=None, alias="x-signature"),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    """
+    Webhook oficial do Mercado Pago (Pix Dinâmico + Point Smart 2).
+    Localiza PagamentoIntencao por external_id e dispara confirmação + SSE em tempo real.
+    """
+    from app.models.pagamento import PagamentoIntencao
+    from app.services.payment_provider import confirmar_intencao_pagamento
+
+    payload = await request.json()
+    data_obj = payload.get("data") or {}
+    ext_id = str(data_obj.get("id") or payload.get("id") or "").strip()
+    action = str(payload.get("action") or payload.get("type") or "").lower()
+
+    if not ext_id:
+        return {"status": "ignorado", "motivo": "Sem data.id"}
+
+    res = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.external_id == ext_id))
+    intent = res.scalars().first()
+    if not intent:
+        return {"status": "ignorado", "motivo": "Intenção não encontrada", "external_id": ext_id}
+
+    if "rejected" in action or "cancelled" in action:
+        await confirmar_intencao_pagamento(intent.id, status_final="REJECTED", external_id=ext_id)
+        return {"status": "rejeitado", "intent_id": intent.id}
+
+    await confirmar_intencao_pagamento(intent.id, status_final="APPROVED", external_id=ext_id)
+    return {"status": "aprovado", "intent_id": intent.id}

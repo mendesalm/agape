@@ -30,6 +30,7 @@ import {
 import { api } from '../services/api';
 import { ComprovanteTermicoModal, type DadosComprovante } from '../components/ComprovanteTermicoModal';
 import { LeitorQrCameraModal } from '../components/LeitorQrCameraModal';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 
 export interface DocumentoIdentificador {
   id: string;
@@ -428,14 +429,44 @@ export const PortalCliente: React.FC = () => {
     }
   };
 
-  // Gerar Pix para Quitação da Comanda Aberta
-  const handleGerarPixQuitacao = () => {
+  // Gerar Pix Dinâmico para Quitação da Comanda Aberta (com confirmação automática via Webhook/SSE)
+  const handleGerarPixQuitacao = async () => {
     if (!comandaAberta) return;
-    const mockPayload = `00020126580014br.gov.bcb.pix0136agape-quitar-${comandaAberta.id}-${Date.now()}520400005303986540${comandaAberta.total.toFixed(2)}5802BR5915TAVERNA QUITACAO6008BRASILIA62070503***6304E882`;
-    setChavePixQuitacao(mockPayload);
-    setMostrarPixQuitacao(true);
-    setPixQuitacaoCopiado(false);
+    try {
+      const res = await api.post('/checkout/iniciar-pagamento', {
+        comanda_id: comandaAberta.id,
+        cliente_id: cliente?.id || null,
+        modo_pagamento: 'PIX_DINAMICO',
+        valor: comandaAberta.total,
+        idempotency_key: `cli-${cliente?.id || 0}-cmd-${comandaAberta.id}-${Date.now()}`,
+        descricao: `Quitação Comanda #${comandaAberta.id}`,
+      });
+      setChavePixQuitacao(res.data?.qr_code_pix || '');
+      setMostrarPixQuitacao(true);
+      setPixQuitacaoCopiado(false);
+    } catch {
+      const mockPayload = `00020126580014br.gov.bcb.pix0136agape-quitar-${comandaAberta.id}-${Date.now()}520400005303986540${comandaAberta.total.toFixed(2)}5802BR5915TAVERNA QUITACAO6008BRASILIA62070503***6304E882`;
+      setChavePixQuitacao(mockPayload);
+      setMostrarPixQuitacao(true);
+      setPixQuitacaoCopiado(false);
+    }
   };
+
+  useRealtimeEvents({
+    enabled: Boolean(cliente?.id),
+    onEvent: (ev) => {
+      if (
+        ev.type === 'PAYMENT_UPDATE' &&
+        ev.data?.status === 'APPROVED' &&
+        Number(ev.data?.comanda_id) === comandaAberta?.id
+      ) {
+        setMostrarPixQuitacao(false);
+        setMensagemSucesso('Pagamento Pix confirmado! Sua comanda foi quitada.');
+        setTimeout(() => setMensagemSucesso(null), 5000);
+        if (cliente?.id) carregarPerfil(cliente.id);
+      }
+    },
+  });
 
   // Efetuar Quitação da Comanda Aberta
   const handleEfetivarQuitacao = async () => {

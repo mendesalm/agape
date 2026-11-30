@@ -7,3 +7,4 @@ from app.models.movimentacao_estoque import MovimentacaoEstoque
 from app.models.comanda import Comanda, ItemComanda
 from app.models.transacao_financeira import TransacaoFinanceira
 from app.models.catalogo_mestre import CatalogoMestreProduto
+from app.models.pagamento import PagamentoIntencao

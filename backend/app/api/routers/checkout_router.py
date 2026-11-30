@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from pydantic import BaseModel
 from typing import Optional
+import uuid
 
 from app.core.database import obter_sessao
 from app.api.dependencias import obter_usuario_logado
@@ -12,7 +13,14 @@ from app.models.comanda import Comanda, ItemComanda, StatusComanda, StatusPrepar
 from app.models.cliente import TipoTransacaoCarteira, Cliente, CarteiraCliente
 from app.models.estabelecimento import Estabelecimento, ModoOperacao
 from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentacao
+from app.models.pagamento import PagamentoIntencao
 from app.services.carteira_service import CarteiraService
+from app.services.payment_provider import (
+    agendar_confirmacao_mock,
+    confirmar_intencao_pagamento,
+    get_payment_provider,
+)
+from app.services.realtime_bus import realtime_bus
 from datetime import datetime
 
 router = APIRouter(prefix="/checkout", tags=["Self-Checkout / Honesty Market"])
@@ -157,3 +165,186 @@ async def obter_meu_saldo(
         "saldo": float(carteira.saldo) if carteira else 0.0,
         "cliente_nome": cliente.nome
     }
+
+
+class IniciarPagamentoRequest(BaseModel):
+    comanda_id: Optional[int] = None
+    cliente_id: Optional[int] = None
+    modo_pagamento: str  # POINT_SMART_2 | PIX_DINAMICO | CARTEIRA | DINHEIRO | TAP_LINK
+    valor: float
+    device_id: Optional[str] = None
+    idempotency_key: Optional[str] = None
+    descricao: Optional[str] = None
+
+
+@router.post("/iniciar-pagamento")
+async def iniciar_pagamento(
+    payload: IniciarPagamentoRequest,
+    background_tasks: BackgroundTasks,
+    idempotency_header: Optional[str] = Header(None, alias="Idempotency-Key"),
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    """
+    Inicia intenção de pagamento unificada com controle de idempotência:
+    - POINT_SMART_2 (Totem): envia intenção para maquininha do estabelecimento e aguarda Webhook/SSE.
+    - PIX_DINAMICO (App Cliente / Mobile): gera QR Code Pix dinâmico Mercado Pago e aguarda Webhook/SSE.
+    - CARTEIRA / DINHEIRO: liquida imediatamente e publica evento SSE.
+    """
+    idem_key = (idempotency_header or payload.idempotency_key or uuid.uuid4().hex).strip()[:64]
+    res_dup = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.idempotency_key == idem_key))
+    existente = res_dup.scalars().first()
+    if existente:
+        return {
+            "intent_id": existente.id,
+            "status": existente.status,
+            "provider": existente.provider,
+            "modo_pagamento": existente.modo_pagamento,
+            "valor": existente.valor,
+            "external_id": existente.external_id,
+            "device_id": existente.device_id,
+            "qr_code_pix": existente.qr_code_pix,
+            "qr_code_base64": existente.qr_code_base64,
+        }
+
+    modo = payload.modo_pagamento.upper().strip()
+    if payload.valor <= 0:
+        raise HTTPException(status_code=400, detail="Valor do pagamento deve ser maior que zero.")
+
+    res_est = await db.execute(select(Estabelecimento).where(Estabelecimento.id == usuario_atual.tenant_id))
+    est = res_est.scalars().first()
+    tenant_id = est.id if est else (usuario_atual.tenant_id or 1)
+
+    if modo in ("CARTEIRA", "DINHEIRO"):
+        if modo == "CARTEIRA" and payload.cliente_id:
+            carteira = await CarteiraService.obter_ou_criar_carteira(db, payload.cliente_id, tenant_id)
+            await CarteiraService.processar_transacao(
+                db=db,
+                carteira_id=carteira.id,
+                tipo=TipoTransacaoCarteira.DEBITO_PEDIDO,
+                valor=payload.valor,
+                descricao=payload.descricao or f"Pagamento Comanda #{payload.comanda_id or '-'}",
+            )
+
+        intent = PagamentoIntencao(
+            tenant_id=tenant_id,
+            comanda_id=payload.comanda_id,
+            cliente_id=payload.cliente_id,
+            idempotency_key=idem_key,
+            provider="carteira" if modo == "CARTEIRA" else "balcao",
+            modo_pagamento=modo,
+            valor=payload.valor,
+            status="PENDING",
+        )
+        db.add(intent)
+        await db.commit()
+        await db.refresh(intent)
+        await confirmar_intencao_pagamento(intent.id, status_final="APPROVED")
+        return {
+            "intent_id": intent.id,
+            "status": "APPROVED",
+            "provider": intent.provider,
+            "modo_pagamento": modo,
+            "valor": intent.valor,
+        }
+
+    provider = get_payment_provider()
+    ext_ref = f"COMANDA:{payload.comanda_id or 0}:CLI:{payload.cliente_id or 0}:{idem_key[:12]}"
+    descricao = payload.descricao or f"Taverna Comanda #{payload.comanda_id or 'Avulsa'}"
+
+    if modo == "POINT_SMART_2":
+        device_id = (payload.device_id or (est.point_device_id if est else None) or "POINT-SMART-DEMO").strip()
+        res_prov = await provider.criar_cobranca_point(
+            valor=payload.valor,
+            device_id=device_id,
+            external_reference=ext_ref,
+            idempotency_key=idem_key,
+            descricao=descricao,
+        )
+    elif modo == "PIX_DINAMICO":
+        device_id = None
+        res_prov = await provider.criar_cobranca_pix(
+            valor=payload.valor,
+            external_reference=ext_ref,
+            idempotency_key=idem_key,
+            descricao=descricao,
+            email_pagador=usuario_atual.email or "cliente@taverna.e-sigma.app",
+        )
+    else:
+        raise HTTPException(status_code=400, detail=f"Modo de pagamento '{modo}' não suportado.")
+
+    intent = PagamentoIntencao(
+        tenant_id=tenant_id,
+        comanda_id=payload.comanda_id,
+        cliente_id=payload.cliente_id,
+        idempotency_key=idem_key,
+        provider=res_prov.provider,
+        modo_pagamento=modo,
+        valor=payload.valor,
+        status=res_prov.status,
+        external_id=res_prov.external_id,
+        device_id=device_id,
+        qr_code_pix=res_prov.qr_code_pix,
+        qr_code_base64=res_prov.qr_code_base64,
+        payload_retorno=res_prov.raw_payload,
+    )
+    db.add(intent)
+    await db.commit()
+    await db.refresh(intent)
+
+    if res_prov.provider == "mock":
+        background_tasks.add_task(agendar_confirmacao_mock, intent.id, 2.5)
+
+    return {
+        "intent_id": intent.id,
+        "status": intent.status,
+        "provider": intent.provider,
+        "modo_pagamento": intent.modo_pagamento,
+        "valor": intent.valor,
+        "external_id": intent.external_id,
+        "device_id": intent.device_id,
+        "qr_code_pix": intent.qr_code_pix,
+        "qr_code_base64": intent.qr_code_base64,
+    }
+
+
+@router.get("/pagamento/{intent_id}")
+async def consultar_status_pagamento(
+    intent_id: int,
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    res = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.id == intent_id))
+    intent = res.scalars().first()
+    if not intent:
+        raise HTTPException(status_code=404, detail="Intenção de pagamento não encontrada.")
+    return {
+        "intent_id": intent.id,
+        "status": intent.status,
+        "modo_pagamento": intent.modo_pagamento,
+        "valor": intent.valor,
+        "comanda_id": intent.comanda_id,
+    }
+
+
+@router.post("/pagamento/{intent_id}/cancelar")
+async def cancelar_pagamento(
+    intent_id: int,
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    res = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.id == intent_id))
+    intent = res.scalars().first()
+    if not intent:
+        raise HTTPException(status_code=404, detail="Intenção de pagamento não encontrada.")
+    if intent.status == "APPROVED":
+        raise HTTPException(status_code=400, detail="Pagamento já aprovado não pode ser cancelado.")
+    intent.status = "CANCELLED"
+    intent.atualizado_em = datetime.utcnow()
+    await db.commit()
+    await realtime_bus.publish(
+        intent.tenant_id,
+        "PAYMENT_UPDATE",
+        {"intent_id": intent.id, "comanda_id": intent.comanda_id, "status": "CANCELLED"},
+    )
+    return {"intent_id": intent.id, "status": "CANCELLED"}

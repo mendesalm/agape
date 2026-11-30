@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import type { DadosComprovante } from './ComprovanteTermicoModal';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 
 interface FecharComandaModalProps {
   isOpen: boolean;
@@ -52,6 +53,86 @@ export function FecharComandaModal({
   const [saldoBar, setSaldoBar] = useState<number | null>(null);
   const [carregandoSaldo, setCarregandoSaldo] = useState<boolean>(false);
   const [processando, setProcessando] = useState<boolean>(false);
+  const [pointIntentId, setPointIntentId] = useState<number | null>(null);
+  const [pointStatus, setPointStatus] = useState<'IDLE' | 'PENDING' | 'APPROVED' | 'REJECTED'>('IDLE');
+
+  const concluirAposPointAprovado = async () => {
+    try {
+      if (devolverCartao && identificadorCartao) {
+        try {
+          await api.post('/cartoes/devolver-coringa', {
+            codigo_cartao: identificadorCartao.trim(),
+            confirmar_pagamento_e_fechamento: false,
+          });
+        } catch {
+          // Segue para emissão do comprovante
+        }
+      }
+      const resComp = await api.get(`/comandas/${comandaId}/comprovante-termico`);
+      setPointIntentId(null);
+      setPointStatus('IDLE');
+      onSuccess(resComp.data);
+      onClose();
+    } catch {
+      onClose();
+    }
+  };
+
+  useRealtimeEvents({
+    enabled: isOpen && pointStatus === 'PENDING' && pointIntentId !== null,
+    fallbackPollMs: 3000,
+    onFallbackPoll: async () => {
+      if (!pointIntentId) return;
+      try {
+        const res = await api.get(`/checkout/pagamento/${pointIntentId}`);
+        if (res.data?.status === 'APPROVED') {
+          setPointStatus('APPROVED');
+          await concluirAposPointAprovado();
+        } else if (res.data?.status === 'REJECTED' || res.data?.status === 'CANCELLED') {
+          setPointStatus('REJECTED');
+          setProcessando(false);
+        }
+      } catch {
+        // Ignora erro transitório de polling
+      }
+    },
+    onEvent: async (ev) => {
+      if (ev.type === 'PAYMENT_UPDATE' && Number(ev.data?.intent_id) === pointIntentId) {
+        if (ev.data?.status === 'APPROVED') {
+          setPointStatus('APPROVED');
+          await concluirAposPointAprovado();
+        } else if (ev.data?.status === 'REJECTED' || ev.data?.status === 'CANCELLED') {
+          setPointStatus('REJECTED');
+          setProcessando(false);
+        }
+      }
+    },
+  });
+
+  const handleEnviarPointSmart = async () => {
+    try {
+      setProcessando(true);
+      setPointStatus('PENDING');
+      const idemKey = `cmd-${comandaId}-point-${Date.now()}`;
+      const res = await api.post('/checkout/iniciar-pagamento', {
+        comanda_id: comandaId,
+        cliente_id: clienteId || null,
+        modo_pagamento: 'POINT_SMART_2',
+        valor: totalComanda,
+        idempotency_key: idemKey,
+        descricao: `Comanda #${comandaId} • ${clienteNome || 'Cliente'}`,
+      });
+      setPointIntentId(res.data.intent_id);
+      if (res.data.status === 'APPROVED') {
+        setPointStatus('APPROVED');
+        await concluirAposPointAprovado();
+      }
+    } catch (err: any) {
+      setPointStatus('IDLE');
+      setProcessando(false);
+      alert(err.response?.data?.detail || 'Erro ao enviar cobrança para Point Smart 2.');
+    }
+  };
   const [pixCopiado, setPixCopiado] = useState<boolean>(false);
   const [segundosRestantes, setSegundosRestantes] = useState<number>(300); // 5 minutos de timer Pix
 
@@ -356,6 +437,45 @@ export function FecharComandaModal({
                 <span className="text-[11px] font-mono">Dinheiro</span>
               </button>
 
+            </div>
+
+            <div className="mt-2.5">
+              {pointStatus === 'PENDING' ? (
+                <div className="p-3 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-black text-cyan-200 block">
+                      Aguardando pagamento na Point Smart 2...
+                    </span>
+                    <span className="text-[10px] text-slate-300">
+                      Valor enviado: R$ {totalComanda.toFixed(2).replace('.', ',')} • Confirmação automática via Webhook/SSE
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (pointIntentId) {
+                        await api.post(`/checkout/pagamento/${pointIntentId}/cancelar`).catch(() => {});
+                      }
+                      setPointStatus('IDLE');
+                      setPointIntentId(null);
+                      setProcessando(false);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-bold cursor-pointer shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={processando}
+                  onClick={handleEnviarPointSmart}
+                  className="w-full py-2.5 px-3 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <CreditCard className="w-4 h-4 text-cyan-300" />
+                  <span>Enviar Cobrança para Point Smart 2 (Totem) • R$ {totalComanda.toFixed(2).replace('.', ',')}</span>
+                </button>
+              )}
             </div>
 
             {/* Opção Complementar: Débito na Conta do Bar / Fiado com Teto */}
