@@ -52,7 +52,7 @@ O aplicativo **e-Sigma Ágape** (`https://agape.e-sigma.app`) foi formalmente re
 
 ### D. Infraestrutura Totem / Mobile, Hardware & Segurança
 - **Perfis Adaptativos (`runtimeProfile.ts` + `MainActivity.java`):** detecção dinâmica via `smallestScreenWidthDp >= 600` (`KIOSK_TABLET` em paisagem com modo imersivo e `FLAG_KEEP_SCREEN_ON`) vs `< 600` (`STANDALONE_MOBILE` em retrato), mantendo também a pasta `mobile/` (Expo/React Native).
-- **Leitura Unificada (`barcodeRouter.ts` + `useBarcodeScanner.ts` + `cameraScannerService.ts`):** roteamento único para `CMD-*`, `USR-*`, `PRD-*`, `ADM-*`, EAN-8/13/UPC e legados `AGAPE:CLI:*` / `TAVERNA:CLI:*`, via leitor USB HID (`< 50ms + Enter`) ou câmera (`@capacitor-mlkit/barcode-scanning` / `html5-qrcode`).
+- **Leitura Unificada (`barcodeRouter.ts` + `useBarcodeScanner.ts` + `cameraScannerService.ts`):** roteamento único para `CMD-*`, `USR-*`, `PRD-*`, `ADM-*`, EAN-8/13/UPC e legados `AGAPE:CLI:*` / `TAVERNA:CLI:*`, via leitor USB HID (`< 50ms + Enter`) ou câmera em leitura única (`html5-qrcode`).
 - **Impressão Silenciosa (`ThermalPrinterPlugin.java` + `printerService.ts`):** suporte USB OTG ESC/POS (Coibeu 8360, codepage `CP860`/`CP850`, corte `GS V`) e TCP/IP porta `9100`, com modo mock via `VITE_MOCK_PRINTER`.
 - **Pagamentos & Tempo Real (`PaymentProvider` + SSE):** `POST /checkout/iniciar-pagamento` com `idempotency_key`, `MockPaymentProvider`, `realtime_bus.py` (`GET /realtime/stream`) e `useRealtimeEvents.ts`.
 - **Banco, Segurança & Testes:** Alembic (`backend/alembic/`), `utc_now()` (`backend/app/core/datetime_utils.py`), Swagger `/docs` documentado em PT-BR, `backend/tests/test_core_flows.py` (5 testes) e `frontend/src/services/barcodeRouter.test.ts` (5 testes).
@@ -63,7 +63,7 @@ O aplicativo **e-Sigma Ágape** (`https://agape.e-sigma.app`) foi formalmente re
 
 - **3 Pilares de Atendimento:**
   1. *Recepção:* Cadastrar novo cliente / visitante e associar cartão físico coringa (RFID / QR Code).
-  2. *Balcão:* Bipagem ágil com câmera contínua (`PdvMobileScannerModal.tsx`), conferência tátil com atalhos `+1, +2, +5, +10`, e botão `[ ↶ Anular ]` com estorno imediato de itens lançados acidentalmente.
+  2. *Balcão:* Bipagem ágil por câmera em leitura única (`PdvMobileScannerModal.tsx`), conferência tátil com atalhos `+1, +2, +5, +10`, e botão `[ ↶ Anular ]` com estorno imediato de itens lançados acidentalmente.
   3. *Caixa / Check-out:* Fechamento rápido (`FecharComandaModal.tsx`) com 3 tiles simétricos (`PIX`, `Cartão / POS`, `Dinheiro`), QR Code Pix com temporizador regressivo (`⏱ 05:00`) e opção integrada `[✓] Devolver e Liberar Cartão Físico`.
 - **Identificação pelo Nome do Irmão:**
   - Avatar tipográfico com iniciais (foto de perfil opcional, nunca obrigatória).
@@ -115,5 +115,5 @@ O aplicativo **e-Sigma Ágape** (`https://agape.e-sigma.app`) foi formalmente re
 
 As pendências detalhadas de evolução e homologação estão controladas em [`PENDENCIAS_OTIMIZACAO.md`](./PENDENCIAS_OTIMIZACAO.md), destacando-se:
 1. **Integração Live Mercado Pago (Point Smart 2 + Pix Dinâmico):** credenciais de produção, validação real de `x-signature` no webhook e testes de ponta a ponta com a maquininha.
-2. **Modo Inventário Contínuo (`INVENTORY_MODE`):** bipagem contínua somando `+1` e endpoint `POST /produtos/inventario/contagem`.
+2. **Modo Inventário (`INVENTORY_MODE`):** conferência de estoque por leitura única + quantidade contada e endpoint `POST /produtos/inventario/contagem`.
 3. **Homologação Física de Hardware:** testes presenciais com Coibeu 8360 (`VITE_MOCK_PRINTER=false`), leitor Tomate MDK-104 no Galaxy Tab A11+ e configuração de Lock Task Mode (MDM).

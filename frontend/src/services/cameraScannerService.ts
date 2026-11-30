@@ -3,7 +3,6 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { getRuntimeConfig } from '../config/runtimeProfile';
 
 export interface ScannerOptions {
-  continuous?: boolean;
   vibrateOnScan?: boolean;
 }
 

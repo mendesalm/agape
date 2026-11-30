@@ -27,8 +27,7 @@ Registro vivo das melhorias técnicas, integrações pendentes e evoluções pla
 - [ ] **Tap to Pay / App-to-App (`STANDALONE_MOBILE`):** implementar fluxo `TAP_LINK` / deep link do Mercado Pago Point Tap no celular do operador.
 
 ### 2. Hardware Nativo Android (Capacitor)
-- [ ] **Instalar `@capacitor-mlkit/barcode-scanning`:** adicionar pacote nativo em `frontend/` e ativar leitura contínua com controle de lanterna em `frontend/src/services/cameraScannerService.ts`.
-- [ ] **Modo Inventário Contínuo (`INVENTORY_MODE`):** criar modo dedicado de contagem rápida (bipagem contínua somando `+1` e exibindo divergência em tempo real) em `frontend/src/pages/GerenteLogistica.tsx` + endpoint `POST /produtos/inventario/contagem`.
+- [ ] **Modo Inventário / Conferência (`INVENTORY_MODE`):** criar modo dedicado de conferência de estoque por leitura única (`html5-qrcode`) com input rápido de quantidade contada e divergência em tempo real em `frontend/src/pages/GerenteLogistica.tsx` + endpoint `POST /produtos/inventario/contagem`. *(Câmera contínua e `@capacitor-mlkit/barcode-scanning` removidos do escopo por decisão do projeto — leitura única atende o fluxo).*
 - [ ] **Homologação Física Coibeu 8360 & Tomate MDK-104:** validar `ThermalPrinterPlugin.java` (`CP850`/`CP860` e corte `GS V`) com `VITE_MOCK_PRINTER=false` e testar USB HID no Samsung Galaxy Tab A11+.
 - [ ] **Lock Task Mode (Modo Kiosk):** configurar Device Owner / MDM no tablet do balcão para travamento completo no app.
 
