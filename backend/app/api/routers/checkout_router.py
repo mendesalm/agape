@@ -314,6 +314,7 @@ async def consultar_status_pagamento(
     usuario_atual: Usuario = Depends(obter_usuario_logado),
     db: AsyncSession = Depends(obter_sessao),
 ):
+    """Consulta o status atual de uma intenção de pagamento (fallback de polling para SSE)."""
     res = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.id == intent_id))
     intent = res.scalars().first()
     if not intent:
@@ -333,6 +334,7 @@ async def cancelar_pagamento(
     usuario_atual: Usuario = Depends(obter_usuario_logado),
     db: AsyncSession = Depends(obter_sessao),
 ):
+    """Cancela uma intenção de pagamento pendente (Point Smart 2 ou Pix) e notifica via SSE."""
     res = await db.execute(select(PagamentoIntencao).where(PagamentoIntencao.id == intent_id))
     intent = res.scalars().first()
     if not intent:

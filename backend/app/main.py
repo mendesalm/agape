@@ -99,9 +99,10 @@ async def lifespan(app: FastAPI):
     logger.info("API do BipFy sendo desligada.")
 
 app = FastAPI(
-    title=config.NOME_PROJETO,
-    description=config.DESCRICAO,
+    title="e-Sigma Taverna — Gestão de Consumo, Estoque e Autoatendimento",
+    description="API do módulo Taverna integrado ao e-Sigma (lojas_db): PDV Totem/Mobile, Estoque FEFO, Pagamentos e Tempo Real (SSE).",
     version=config.VERSAO,
+    root_path="/api",
     lifespan=lifespan
 )
 
