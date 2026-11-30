@@ -1,12 +1,12 @@
-# Handoff Técnico — e-Sigma Ágape (Bar, Consumação e Estoque)
+# Handoff Técnico — E-Sigma ∴ Taverna (Totem, Mobile, Bar e Estoque)
 
-**Data de Atualização:** 05/11/2026  
-**Status do Projeto:** 100% Concluído e Sincronizado (`origin/main`)  
-**Últimos Commits no Ágape:**
-- `410c976`: *feat(cliente): implementa Portal do Cliente com 4 modulos táteis (cadastro, faturas, crédito e pagamentos)*
-- `ba7e619`: *chore(scripts): adiciona utilitários de sandbox de produtos e dados de teste*
-- `4a42182`: *feat(gerente): implementa painéis Gerente Financeiro e Gerente Logística em Tactile Velocity*
-- `ff031bf`: *feat(pdv): refatora tela de Comandas/Balcão para o design system Tactile Velocity*
+**Data de Atualização:** 30/11/2026  
+**Status do Projeto:** Operacional e Sincronizado (`origin/main` — commit `b94c0ac`)  
+**Principais Entregas Recentes:**
+- `b94c0ac`: *chore: aplicar otimizacoes de banco/seguranca, modularizacao e testes (itens 3, 4 e 5)*
+- **Arquitetura Totem + Mobile (`KIOSK_TABLET` / `STANDALONE_MOBILE`):** `runtimeProfile.ts`, `barcodeRouter.ts`, `useBarcodeScanner.ts`, `cameraScannerService.ts`, `printerService.ts`, `ThermalPrinterPlugin.java`, `MainActivity.java` e `device_filter.xml`.
+- **Pagamentos & Tempo Real:** `PaymentProvider` (`MockPaymentProvider` + interface Point Smart 2 / Pix Dinâmico), `PagamentoIntencao`, `realtime_bus.py` + `GET /realtime/stream` (SSE) e `useRealtimeEvents.ts`.
+- **Banco, Segurança & Testes:** Alembic configurado (`0001_baseline.py`), migração completa de `datetime.utcnow()` para `utc_now()`, `ASAAS_WEBHOOK_SECRET` em `config.py`, modularização de `GerenteLogistica.tsx` e suíte de testes unitários backend/frontend.
 
 ---
 
@@ -48,6 +48,14 @@ O aplicativo **e-Sigma Ágape** (`https://agape.e-sigma.app`) foi formalmente re
      - *Registro de Perda/Quebra:* Classificação de descarte com dedução automática de custo no caixa do bar.
      - *Entrada de Lote FEFO:* Cadastro de novos lotes com data de validade auditável.
      - *Etiqueta QR Code:* Pré-visualização e impressão de etiquetas térmicas para identificação de produtos.
+   - **Modularização:** `ListaComprasEconomoModal.tsx`, `RelatorioEstoquePeriodoModal.tsx` e `utils/pdfImpressao.ts` extraídos para subcomponentes dedicados.
+
+### D. Infraestrutura Totem / Mobile, Hardware & Segurança
+- **Perfis Adaptativos (`runtimeProfile.ts` + `MainActivity.java`):** detecção dinâmica via `smallestScreenWidthDp >= 600` (`KIOSK_TABLET` em paisagem com modo imersivo e `FLAG_KEEP_SCREEN_ON`) vs `< 600` (`STANDALONE_MOBILE` em retrato), mantendo também a pasta `mobile/` (Expo/React Native).
+- **Leitura Unificada (`barcodeRouter.ts` + `useBarcodeScanner.ts` + `cameraScannerService.ts`):** roteamento único para `CMD-*`, `USR-*`, `PRD-*`, `ADM-*`, EAN-8/13/UPC e legados `AGAPE:CLI:*` / `TAVERNA:CLI:*`, via leitor USB HID (`< 50ms + Enter`) ou câmera (`@capacitor-mlkit/barcode-scanning` / `html5-qrcode`).
+- **Impressão Silenciosa (`ThermalPrinterPlugin.java` + `printerService.ts`):** suporte USB OTG ESC/POS (Coibeu 8360, codepage `CP860`/`CP850`, corte `GS V`) e TCP/IP porta `9100`, com modo mock via `VITE_MOCK_PRINTER`.
+- **Pagamentos & Tempo Real (`PaymentProvider` + SSE):** `POST /checkout/iniciar-pagamento` com `idempotency_key`, `MockPaymentProvider`, `realtime_bus.py` (`GET /realtime/stream`) e `useRealtimeEvents.ts`.
+- **Banco, Segurança & Testes:** Alembic (`backend/alembic/`), `utc_now()` (`backend/app/core/datetime_utils.py`), Swagger `/docs` documentado em PT-BR, `backend/tests/test_core_flows.py` (5 testes) e `frontend/src/services/barcodeRouter.test.ts` (5 testes).
 
 ---
 
@@ -98,16 +106,14 @@ O aplicativo **e-Sigma Ágape** (`https://agape.e-sigma.app`) foi formalmente re
 
 | Serviço | Diretório | Comando / Descrição | URL / Acesso |
 | :--- | :--- | :--- | :--- |
-| **Agape Frontend (Vite)** | `c:\Users\engan\Desktop\Agape\frontend` | `npm run dev` (HTTPS ativo) | `https://localhost:5179` / `https://192.168.77.43:5179` |
-| **Agape Backend (FastAPI)** | `c:\Users\engan\Desktop\Agape\backend` | `python -m uvicorn app.main:app --host 0.0.0.0 --port 8007` | `http://localhost:8007` / Swagger: `/docs` |
+| **Taverna Frontend (Vite)** | `c:\Users\engan\Documents\Barix\frontend` | `npm run dev` | `https://localhost:5179` / Build: `npm run build` |
+| **Taverna Backend (FastAPI)** | `c:\Users\engan\Documents\Barix\backend` | `python -m uvicorn app.main:app --host 0.0.0.0 --port 8007` | `http://localhost:8007` / Swagger: `/docs` |
 
 ---
 
-## 5. Próximos Passos Recomendados para a Próxima Sessão
+## 5. Próximos Passos & Pendências Registradas
 
-1. **Testes de Campo em Dispositivos Móveis:**
-   - Acessar `https://192.168.77.43:5179/app/cliente` em um smartphone na rede local para validar a experiência tátil da quitação e recarga Pix.
-2. **Webhook Real de Baixa de Pix (Opcional):**
-   - Conectar o webhook do gateway bancário (ex: Mercado Pago, Efí/Gerencianet ou Asaas) para confirmação automática em tempo real via WebSocket na tela do cliente.
-3. **Refinamento de Notificações WhatsApp:**
-   - Adicionar disparo de mensagem amigável via Baileys/Evolution API com o extrato térmico assim que o irmão realiza o auto-checkout.
+As pendências detalhadas de evolução e homologação estão controladas em [`PENDENCIAS_OTIMIZACAO.md`](./PENDENCIAS_OTIMIZACAO.md), destacando-se:
+1. **Integração Live Mercado Pago (Point Smart 2 + Pix Dinâmico):** credenciais de produção, validação real de `x-signature` no webhook e testes de ponta a ponta com a maquininha.
+2. **Modo Inventário Contínuo (`INVENTORY_MODE`):** bipagem contínua somando `+1` e endpoint `POST /produtos/inventario/contagem`.
+3. **Homologação Física de Hardware:** testes presenciais com Coibeu 8360 (`VITE_MOCK_PRINTER=false`), leitor Tomate MDK-104 no Galaxy Tab A11+ e configuração de Lock Task Mode (MDM).
