@@ -1,12 +1,16 @@
 import axios from 'axios';
+import { Capacitor } from '@capacitor/core';
 
 // Configuração base do Axios para consumir a API FastAPI do e-Sigma Taverna
-const defaultBaseUrl =
+const isLocalhostWeb =
   typeof window !== 'undefined' &&
-  window.location.hostname !== 'localhost' &&
-  window.location.hostname !== '127.0.0.1'
-    ? '/api'
-    : 'http://localhost:8007';
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const defaultBaseUrl = Capacitor.isNativePlatform()
+  ? 'https://taverna.e-sigma.app/api'
+  : isLocalhostWeb
+    ? 'http://localhost:8007'
+    : '/api';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || defaultBaseUrl,

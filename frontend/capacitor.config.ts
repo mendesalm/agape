@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'e-Sigma Taverna',
   webDir: 'dist',
   server: {
-    url: 'https://taverna.e-sigma.app',
+    androidScheme: 'https',
     cleartext: true
   }
 };

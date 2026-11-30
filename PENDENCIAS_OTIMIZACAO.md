@@ -15,6 +15,7 @@ Registro vivo das melhorias técnicas, integrações pendentes e evoluções pla
 - [x] **Remoção de Segredos Hardcoded:** `ASAAS_WEBHOOK_SECRET` movido para `config.py` (`backend/.env`).
 - [x] **Modernização de `datetime.utcnow()`:** substituído pelo helper `utc_now()` em `backend/app/core/datetime_utils.py` e `datetime.now(timezone.utc)` no JWT.
 - [x] **Modularização de Modais:** extraídos `ListaComprasEconomoModal.tsx`, `RelatorioEstoquePeriodoModal.tsx` e `utils/pdfImpressao.ts` de `GerenteLogistica.tsx`.
+- [x] **Bundle Local Android (Capacitor):** `capacitor.config.ts` configurado com `dist/` embutido (sem `server.url`), fallback `Capacitor.isNativePlatform()` em `api.ts` e workflow `.github/workflows/android-apk.yml` para geração do APK.
 
 ---
 
