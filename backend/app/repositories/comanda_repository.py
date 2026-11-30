@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.models.comanda import Comanda, ItemComanda, StatusComanda
 from app.schemas.comanda_schema import ComandaCreate
+from app.core.datetime_utils import utc_now
 
 class ComandaRepository:
     def __init__(self, db: AsyncSession, tenant_id: int):
@@ -66,7 +67,7 @@ class ComandaRepository:
     async def atualizar_status(self, comanda: Comanda, novo_status: StatusComanda) -> Comanda:
         comanda.status = novo_status
         if novo_status == StatusComanda.FECHADA:
-            comanda.data_fechamento = datetime.utcnow()
+            comanda.data_fechamento = utc_now()
             
         await self.db.commit()
         await self.db.refresh(comanda)

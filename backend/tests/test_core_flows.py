@@ -14,7 +14,10 @@ os.environ.setdefault("MOCK_PAYMENT", "true")
 from app.services.realtime_bus import RealtimeBus
 from app.services.payment_provider import MockPaymentProvider
 from app.core.security import obter_hash_senha, verificar_senha, criar_token_acesso, decodificar_token_acesso
+from app.core.datetime_utils import utc_now
 from app.api.routers.comanda_router import ClienteCadastroAgapeRequest
+from app.api.routers.checkout_router import IniciarPagamentoRequest
+from pydantic import ValidationError
 
 
 class TestCoreFlows(unittest.IsolatedAsyncioTestCase):
@@ -82,6 +85,23 @@ class TestCoreFlows(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(req_cpf.cpf, "12345678901")
         self.assertIsNone(req_cpf.cim)
+
+    async def test_utc_now_naive_e_iniciar_pagamento_schema(self):
+        agora = utc_now()
+        self.assertIsNone(agora.tzinfo)
+
+        req_pag = IniciarPagamentoRequest(
+            comanda_id=10,
+            cliente_id=5,
+            modo_pagamento="POINT_SMART_2",
+            valor=55.0,
+            idempotency_key="idem-test-123",
+        )
+        self.assertEqual(req_pag.modo_pagamento, "POINT_SMART_2")
+        self.assertEqual(req_pag.valor, 55.0)
+
+        with self.assertRaises(ValidationError):
+            ClienteCadastroAgapeRequest(nome="A", email="x")
 
 
 if __name__ == "__main__":

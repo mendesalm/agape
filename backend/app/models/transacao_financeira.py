@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class TipoTransacao(str, enum.Enum):
     RECEITA = "receita"
@@ -17,6 +18,6 @@ class TransacaoFinanceira(Base):
     valor = Column(Float, nullable=False)
     descricao = Column(String(255), nullable=True)
     origem_id = Column(Integer, nullable=True)
-    data_transacao = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    data_transacao = Column(DateTime, default=utc_now, nullable=False, index=True)
 
     estabelecimento = relationship("Estabelecimento")

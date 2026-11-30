@@ -2,14 +2,13 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from fastapi import Depends
+from app.core.config import config
 from app.core.database import obter_sessao
 from app.models.estabelecimento import Estabelecimento
 from app.core.logger import logger
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks e Pagamentos"])
 
-# Simulando um segredo compartilhado com o gateway de pagamento para segurança
-ASAAS_WEBHOOK_SECRET = "secret_sigma_2026_xpto"
 
 @router.post("/asaas")
 async def asaas_webhook(request: Request, db: AsyncSession = Depends(obter_sessao)):
@@ -19,7 +18,7 @@ async def asaas_webhook(request: Request, db: AsyncSession = Depends(obter_sessa
     """
     # 1. Validação de segurança (Verifica se foi o Banco quem chamou)
     token_recebido = request.headers.get("asaas-access-token")
-    if token_recebido != ASAAS_WEBHOOK_SECRET:
+    if not config.ASAAS_WEBHOOK_SECRET or token_recebido != config.ASAAS_WEBHOOK_SECRET:
         logger.warning("Tentativa de fraude no Webhook de pagamentos bloqueada.")
         raise HTTPException(status_code=401, detail="Token de webhook inválido.")
 

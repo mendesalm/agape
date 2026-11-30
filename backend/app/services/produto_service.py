@@ -15,6 +15,7 @@ from app.models.produto import Produto
 from app.models.estoque import LoteEstoque
 from app.models.movimentacao_estoque import TipoMovimentacao
 from app.core.exceptions import NaoEncontradoException, RegraNegocioException
+from app.core.datetime_utils import utc_now
 
 class ProdutoService:
     def __init__(self, db: AsyncSession, tenant_id: int):
@@ -23,7 +24,7 @@ class ProdutoService:
         self.tenant_id = tenant_id
 
     def _processar_lote_metadados(self, lote: LoteEstoque) -> LoteEstoque:
-        hoje = datetime.utcnow()
+        hoje = utc_now()
         delta = (lote.data_validade - hoje).days
         setattr(lote, "dias_para_vencer", delta)
         
@@ -400,7 +401,7 @@ class ProdutoService:
                 valor=custo_total,
                 descricao=f"Perda/Descarte ({tipo_perda.upper()}): {quantidade}x {produto.nome} - {justificativa_final}",
                 origem_id=produto.id,
-                data_transacao=datetime.utcnow()
+                data_transacao=utc_now()
             )
             self.db.add(despesa)
 
@@ -708,8 +709,8 @@ class ProdutoService:
                     quantidade_gondola=24,
                     quantidade_armazem=48,
                     preco_custo_unitario=novo_prod.preco_custo,
-                    data_fabricacao=datetime.utcnow() - timedelta(days=15),
-                    data_validade=datetime.utcnow() + timedelta(days=180),
+                    data_fabricacao=utc_now() - timedelta(days=15),
+                    data_validade=utc_now() + timedelta(days=180),
                     ativo=True
                 )
                 self.db.add(lote_inicial)

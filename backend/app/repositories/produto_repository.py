@@ -10,6 +10,7 @@ from app.models.produto import Produto
 from app.models.estoque import LoteEstoque
 from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentacao
 from app.schemas.produto_schema import ProdutoCreate, ProdutoUpdate
+from app.core.datetime_utils import utc_now
 
 class ProdutoRepository:
     def __init__(self, db: AsyncSession, tenant_id: int):
@@ -209,7 +210,7 @@ class ProdutoRepository:
         qtd_gon = dados.estoque_inicial_gondola
         
         if qtd_arm > 0 or qtd_gon > 0:
-            validade = dados.data_validade or (datetime.utcnow() + timedelta(days=180))
+            validade = dados.data_validade or (utc_now() + timedelta(days=180))
             lote_inicial = LoteEstoque(
                 tenant_id=self.tenant_id,
                 produto_id=novo_produto.id,
@@ -304,7 +305,7 @@ class ProdutoRepository:
             preco_venda_unitario=preco_venda_unitario,
             custo_total_perda=custo_total_perda,
             valor_total=valor_total,
-            data_movimentacao=datetime.utcnow()
+            data_movimentacao=utc_now()
         )
         self.db.add(nova_movimentacao)
         await self.db.commit()

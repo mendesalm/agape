@@ -2,6 +2,7 @@ from datetime import datetime
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, JSON, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 
 class PagamentoIntencao(Base):
@@ -25,5 +26,5 @@ class PagamentoIntencao(Base):
     qr_code_base64 = Column(Text, nullable=True)
     payload_retorno = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
 
-    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
-    atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    criado_em = Column(DateTime, default=utc_now, nullable=False)
+    atualizado_em = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)

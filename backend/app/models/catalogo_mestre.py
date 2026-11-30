@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime
 from datetime import datetime
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class CatalogoMestreProduto(Base):
     """
@@ -33,5 +34,5 @@ class CatalogoMestreProduto(Base):
     preco_venda_sugerido = Column(Float, nullable=False, default=0.0)
     
     ativo = Column(Boolean, default=True, nullable=False)
-    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
-    atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    criado_em = Column(DateTime, default=utc_now, nullable=False)
+    atualizado_em = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)

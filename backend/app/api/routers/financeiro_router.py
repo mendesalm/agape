@@ -11,6 +11,7 @@ from app.models.transacao_financeira import TransacaoFinanceira, TipoTransacao
 from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentacao
 from app.models.produto import Produto
 from app.models.comanda import Comanda, StatusComanda
+from app.core.datetime_utils import utc_now
 
 router = APIRouter(prefix="/financeiro", tags=["Dashboard Financeiro (SaaS)"])
 
@@ -221,7 +222,7 @@ async def obter_fechamento_sessao(
     from app.models.produto import Produto
     from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentacao
 
-    hoje = datetime.utcnow().date()
+    hoje = utc_now().date()
     d_ini = datetime.strptime(data_inicio, "%Y-%m-%d").date() if data_inicio else hoje
     d_fim = datetime.strptime(data_fim, "%Y-%m-%d").date() if data_fim else d_ini
 
@@ -342,7 +343,7 @@ async def gerar_lista_compras_economo(
     from app.models.produto import Produto
     from app.models.comanda import Comanda, ItemComanda, StatusComanda
 
-    dt_corte = datetime.utcnow() - timedelta(days=dias_historico)
+    dt_corte = utc_now() - timedelta(days=dias_historico)
 
     res_prods = await db.execute(
         select(Produto)
@@ -449,7 +450,7 @@ async def relatorio_estoque_por_periodo(
     from app.models.produto import Produto
     from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentacao
 
-    hoje = datetime.utcnow().date()
+    hoje = utc_now().date()
     d_fim = datetime.strptime(data_fim, "%Y-%m-%d").date() if data_fim else hoje
     d_ini = datetime.strptime(data_inicio, "%Y-%m-%d").date() if data_inicio else (d_fim - timedelta(days=30))
 

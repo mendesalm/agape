@@ -13,6 +13,7 @@ from app.models.cliente import Cliente, CartaoFisico, VinculoCartaoCliente, Stat
 from app.models.comanda import Comanda, StatusComanda
 from app.schemas.comanda_schema import ComandaResponse
 from loguru import logger
+from app.core.datetime_utils import utc_now
 
 router = APIRouter(prefix="/cartoes", tags=["Gestão de Cartões Coringa & Identificação"])
 
@@ -174,7 +175,7 @@ async def associar_cartao_coringa(
             vinc_antigo = res_vinc_antigo.scalars().first()
             if vinc_antigo:
                 vinc_antigo.ativo = False
-                vinc_antigo.data_desvinculo = datetime.utcnow()
+                vinc_antigo.data_desvinculo = utc_now()
                 vinc_antigo.observacao = "Desvinculado por nova associação"
 
         cartao.status = StatusCartaoFisico.EM_USO
@@ -258,7 +259,7 @@ async def devolver_cartao_coringa(
     # 3. Encerra a Comanda se solicitado
     if dados.confirmar_pagamento_e_fechamento and comanda and comanda.status == StatusComanda.ABERTA:
         comanda.status = StatusComanda.FECHADA
-        comanda.data_fechamento = datetime.utcnow()
+        comanda.data_fechamento = utc_now()
         
         # Registra a receita no financeiro
         from app.models.transacao_financeira import TransacaoFinanceira, TipoTransacao
@@ -272,7 +273,7 @@ async def devolver_cartao_coringa(
 
     # 4. Desassociação Segura: Encerra o vínculo atual mas mantém o histórico eternamente
     vinculo.ativo = False
-    vinculo.data_desvinculo = datetime.utcnow()
+    vinculo.data_desvinculo = utc_now()
     vinculo.observacao = f"Cartão devolvido e liberado. Total comanda: R$ {total_consumido:.2f}"
 
     # 5. Libera o cartão para o gaveteiro
@@ -288,7 +289,7 @@ async def devolver_cartao_coringa(
         cliente_cpf=cliente.cpf,
         total_consumido=total_consumido,
         status_cartao=cartao.status.value,
-        data_devolucao=datetime.utcnow()
+        data_devolucao=utc_now()
     )
 
 
@@ -337,5 +338,5 @@ async def obter_meu_identificador_digital(
         nome=cliente.nome,
         cpf_mascarado=cpf_mask,
         saldo_carteira=saldo,
-        data_geracao=datetime.utcnow()
+        data_geracao=utc_now()
     )

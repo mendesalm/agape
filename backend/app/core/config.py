@@ -36,6 +36,7 @@ class Configuracoes(BaseSettings):
     MOCK_CAMERA_SCANNER: bool = True
     MERCADOPAGO_ACCESS_TOKEN: Optional[str] = None
     MERCADOPAGO_WEBHOOK_SECRET: Optional[str] = None
+    ASAAS_WEBHOOK_SECRET: Optional[str] = None
 
     model_config = SettingsConfigDict(env_file=["backend/.env", ".env"], case_sensitive=True, extra="ignore")
 

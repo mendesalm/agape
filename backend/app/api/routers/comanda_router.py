@@ -27,6 +27,7 @@ from app.api.dependencias import obter_usuario_logado
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente, CartaoFisico, VinculoCartaoCliente, StatusCartaoFisico
 from app.models.comanda import Comanda, ItemComanda
+from app.core.datetime_utils import utc_now
 
 router = APIRouter(prefix="/comandas", tags=["Comandas Eletrônicas & PDV Bar (SaaS)"])
 
@@ -187,7 +188,7 @@ async def cadastrar_cliente_agape(
             "tipo": doc.tipo.upper(),
             "rotulo": doc.rotulo.strip() or doc.tipo.upper(),
             "codigo": cod,
-            "cadastrado_em": datetime.utcnow().isoformat() + "Z",
+            "cadastrado_em": utc_now().isoformat() + "Z",
             "ativo": True
         })
 
@@ -556,7 +557,7 @@ async def quitar_comanda_cliente(
         vinc = res_vinc.scalars().first()
         if vinc:
             vinc.ativo = False
-            vinc.data_desvinculo = datetime.utcnow()
+            vinc.data_desvinculo = utc_now()
             vinc.observacao = "Devolução e liberação via Auto-checkout do Cliente"
             if vinc.cartao:
                 vinc.cartao.status = StatusCartaoFisico.DISPONIVEL
@@ -796,7 +797,7 @@ async def vincular_documento_cliente(
         "tipo": dados.tipo.upper(),
         "rotulo": dados.rotulo.strip() or dados.tipo.upper(),
         "codigo": cod_limpo,
-        "cadastrado_em": datetime.utcnow().isoformat() + "Z",
+        "cadastrado_em": utc_now().isoformat() + "Z",
         "ativo": True
     }
     docs.append(novo_doc)

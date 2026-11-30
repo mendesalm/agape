@@ -24,6 +24,7 @@ from app.models.movimentacao_estoque import MovimentacaoEstoque, TipoMovimentaca
 from app.models.transacao_financeira import TransacaoFinanceira, TipoTransacao
 from app.services.carteira_service import CarteiraService
 from app.core.exceptions import NaoEncontradoException, RegraNegocioException
+from app.core.datetime_utils import utc_now
 
 class ComandaService:
     def __init__(self, db: AsyncSession, tenant_id: int):
@@ -340,7 +341,7 @@ class ComandaService:
 
         # Atualiza dados da comanda fechada
         comanda.status = StatusComanda.FECHADA
-        comanda.data_fechamento = datetime.utcnow()
+        comanda.data_fechamento = utc_now()
         comanda.operador_id = operador_id
         comanda.forma_pagamento = forma_pagamento
         comanda.valor_total = total_venda
@@ -354,7 +355,7 @@ class ComandaService:
             valor=total_venda,
             descricao=f"Fechamento Comanda #{comanda.id} ({forma_pagamento.upper()})",
             origem_id=comanda.id,
-            data_transacao=datetime.utcnow()
+            data_transacao=utc_now()
         )
         self.db.add(transacao_bar)
 

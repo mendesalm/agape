@@ -3,6 +3,7 @@ from sqlalchemy import Column, Integer, String, Boolean, DateTime, Enum
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class ModoOperacao(str, enum.Enum):
     HONESTY_MARKET = "honesty_market" # Autoatendimento fraternal (Celular do Irmão / Familiar)
@@ -24,7 +25,7 @@ class Estabelecimento(Base):
     modo_operacao = Column(Enum(ModoOperacao), default=ModoOperacao.HIBRIDO, nullable=False)
     point_device_id = Column(String(80), nullable=True)
     impressora_rede_ip = Column(String(45), nullable=True)
-    data_cadastro = Column(DateTime, default=datetime.utcnow)
+    data_cadastro = Column(DateTime, default=utc_now)
 
     # Relacionamentos
     produtos = relationship("Produto", back_populates="estabelecimento", cascade="all, delete-orphan")

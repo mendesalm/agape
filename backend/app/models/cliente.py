@@ -4,6 +4,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class Cliente(Base):
     """
@@ -49,7 +50,7 @@ class Cliente(Base):
     observacao = Column(String(255), nullable=True)
     limite_sessao = Column(Float, nullable=True) # Limite máximo por sessão (usado para dependentes)
     autorizacao_pausada = Column(Boolean, default=False, nullable=False) # Titular pode pausar autorização do dependente
-    data_cadastro = Column(DateTime, default=datetime.utcnow)
+    data_cadastro = Column(DateTime, default=utc_now)
     ativo = Column(Boolean, default=True)
 
     # Relacionamentos
@@ -67,7 +68,7 @@ class CarteiraCliente(Base):
     
     saldo = Column(Float, default=0.0, nullable=False)
     limite_fiado = Column(Float, default=100.0, nullable=False) # Trava de limite devedor máximo (R$ 100,00)
-    data_atualizacao = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    data_atualizacao = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     cliente = relationship("Cliente", back_populates="carteiras")
     estabelecimento = relationship("Estabelecimento")
@@ -94,7 +95,7 @@ class TransacaoCarteira(Base):
     descricao = Column(String(255), nullable=True)
     referencia_externa = Column(String(100), nullable=True, index=True)
     
-    data_transacao = Column(DateTime, default=datetime.utcnow, nullable=False)
+    data_transacao = Column(DateTime, default=utc_now, nullable=False)
 
     carteira = relationship("CarteiraCliente", back_populates="transacoes")
 
@@ -109,7 +110,7 @@ class CartaoCliente(Base):
     tenant_id = Column(Integer, ForeignKey("agape_estabelecimentos.id"), nullable=False, index=True)
     
     ativo = Column(Boolean, default=True)
-    data_emissao = Column(DateTime, default=datetime.utcnow)
+    data_emissao = Column(DateTime, default=utc_now)
 
     cliente = relationship("Cliente", back_populates="cartoes")
     estabelecimento = relationship("Estabelecimento")
@@ -135,7 +136,7 @@ class CartaoFisico(Base):
     
     tipo = Column(Enum(TipoCartaoFisico), default=TipoCartaoFisico.CORINGA_TEMPORARIO, nullable=False)
     status = Column(Enum(StatusCartaoFisico), default=StatusCartaoFisico.DISPONIVEL, nullable=False, index=True)
-    data_cadastro = Column(DateTime, default=datetime.utcnow)
+    data_cadastro = Column(DateTime, default=utc_now)
 
     estabelecimento = relationship("Estabelecimento")
     vinculos = relationship("VinculoCartaoCliente", back_populates="cartao", cascade="all, delete-orphan")
@@ -151,7 +152,7 @@ class VinculoCartaoCliente(Base):
     tenant_id = Column(Integer, ForeignKey("agape_estabelecimentos.id"), nullable=False, index=True)
     comanda_id = Column(Integer, ForeignKey("agape_comandas.id"), nullable=True, index=True)
     
-    data_vinculo = Column(DateTime, default=datetime.utcnow, nullable=False)
+    data_vinculo = Column(DateTime, default=utc_now, nullable=False)
     data_desvinculo = Column(DateTime, nullable=True)
     ativo = Column(Boolean, default=True, index=True)
     

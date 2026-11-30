@@ -22,6 +22,7 @@ from app.services.payment_provider import (
 )
 from app.services.realtime_bus import realtime_bus
 from datetime import datetime
+from app.core.datetime_utils import utc_now
 
 router = APIRouter(prefix="/checkout", tags=["Self-Checkout / Honesty Market"])
 
@@ -112,7 +113,7 @@ async def self_checkout(
         cliente_id=cliente.id,
         nome_cliente=cliente.nome,
         status=StatusComanda.FECHADA, # Nasce e morre instantaneamente
-        data_fechamento=datetime.utcnow()
+        data_fechamento=utc_now()
     )
     db.add(comanda)
     await db.flush() # Para pegar o ID da comanda
@@ -342,7 +343,7 @@ async def cancelar_pagamento(
     if intent.status == "APPROVED":
         raise HTTPException(status_code=400, detail="Pagamento já aprovado não pode ser cancelado.")
     intent.status = "CANCELLED"
-    intent.atualizado_em = datetime.utcnow()
+    intent.atualizado_em = utc_now()
     await db.commit()
     await realtime_bus.publish(
         intent.tenant_id,

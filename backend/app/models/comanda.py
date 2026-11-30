@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class StatusComanda(str, enum.Enum):
     ABERTA = "aberta"
@@ -18,7 +19,7 @@ class Comanda(Base):
     nome_cliente = Column(String(100), nullable=True)
     identificador_cartao = Column(String(50), index=True, nullable=True)
     status = Column(Enum(StatusComanda), default=StatusComanda.ABERTA, nullable=False)
-    data_abertura = Column(DateTime, default=datetime.utcnow, nullable=False)
+    data_abertura = Column(DateTime, default=utc_now, nullable=False)
     data_fechamento = Column(DateTime, nullable=True)
 
     # Auditoria de Fechamento / Venda Direta
@@ -49,7 +50,7 @@ class ItemComanda(Base):
     quantidade = Column(Integer, nullable=False, default=1)
     valor_unitario = Column(Float, nullable=False)
     status = Column(Enum(StatusPreparoItem), default=StatusPreparoItem.PENDENTE, nullable=False)
-    data_pedido = Column(DateTime, default=datetime.utcnow, nullable=False)
+    data_pedido = Column(DateTime, default=utc_now, nullable=False)
 
     comanda = relationship("Comanda", back_populates="itens")
     produto = relationship("Produto")

@@ -15,6 +15,7 @@ from app.core.logger import logger
 from app.models.comanda import Comanda, StatusComanda
 from app.models.pagamento import PagamentoIntencao
 from app.services.realtime_bus import realtime_bus
+from app.core.datetime_utils import utc_now
 
 
 @dataclass
@@ -188,7 +189,7 @@ async def confirmar_intencao_pagamento(
         intent.status = status_final
         if external_id:
             intent.external_id = external_id
-        intent.atualizado_em = datetime.utcnow()
+        intent.atualizado_em = utc_now()
 
         if status_final == "APPROVED" and intent.comanda_id:
             res_cmd = await db.execute(select(Comanda).where(Comanda.id == intent.comanda_id))
@@ -197,7 +198,7 @@ async def confirmar_intencao_pagamento(
                 comanda.status = StatusComanda.FECHADA
                 comanda.forma_pagamento = intent.modo_pagamento.lower()
                 comanda.valor_total = intent.valor
-                comanda.data_fechamento = datetime.utcnow()
+                comanda.data_fechamento = utc_now()
 
         await db.commit()
 

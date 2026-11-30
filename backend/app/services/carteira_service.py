@@ -7,6 +7,7 @@ from typing import Optional, List
 from app.models.cliente import CarteiraCliente, TransacaoCarteira, TipoTransacaoCarteira, Cliente
 from app.models.transacao_financeira import TransacaoFinanceira, TipoTransacao
 from loguru import logger
+from app.core.datetime_utils import utc_now
 
 class CarteiraService:
     LIMITE_FIADO_PADRAO = 100.0 # R$ 100,00 de limite devedor máximo
@@ -60,7 +61,7 @@ class CarteiraService:
             valor=valor,
             descricao=descricao,
             referencia_externa=referencia_externa,
-            data_transacao=datetime.utcnow()
+            data_transacao=utc_now()
         )
         db.add(nova_transacao)
 
@@ -70,7 +71,7 @@ class CarteiraService:
         else:
             carteira.saldo += valor
         
-        carteira.data_atualizacao = datetime.utcnow()
+        carteira.data_atualizacao = utc_now()
         return carteira
 
     @staticmethod
@@ -140,7 +141,7 @@ class CarteiraService:
             valor=valor,
             descricao=f"Recarga de Saldo Bar - Cliente #{cliente_id} ({forma_pagamento.upper()})",
             origem_id=carteira.id,
-            data_transacao=datetime.utcnow()
+            data_transacao=utc_now()
         )
         db.add(receita_bar)
         await db.commit()

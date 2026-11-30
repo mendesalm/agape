@@ -10,7 +10,11 @@ Registro vivo das melhorias técnicas, integrações pendentes e evoluções pla
 - [x] **Impressão Silenciosa conectada ao PDV:** disparo automático de `imprimirCupomSilencioso()` no modo `KIOSK_TABLET` em `frontend/src/pages/Comandas.tsx`.
 - [x] **Configuração de Hardware por Loja:** exposição de `point_device_id` e `impressora_rede_ip` em `tenant_schema.py`, `tenant_router.py` e `frontend/src/pages/Instancias.tsx`.
 - [x] **Swagger UI (`/api/docs`):** correção de `root_path="/api"` e atualização de título/descrição em `backend/app/main.py`.
-- [x] **Suíte Inicial de Testes:** `backend/tests/test_core_flows.py` com testes unitários base (`unittest`).
+- [x] **Suíte Inicial de Testes:** `backend/tests/test_core_flows.py` com testes unitários base (`unittest`) e `frontend/src/services/barcodeRouter.test.ts` (`node --test`).
+- [x] **Adoção do Alembic:** `backend/alembic.ini`, `backend/alembic/env.py` e revisão baseline `0001_baseline` configurados.
+- [x] **Remoção de Segredos Hardcoded:** `ASAAS_WEBHOOK_SECRET` movido para `config.py` (`backend/.env`).
+- [x] **Modernização de `datetime.utcnow()`:** substituído pelo helper `utc_now()` em `backend/app/core/datetime_utils.py` e `datetime.now(timezone.utc)` no JWT.
+- [x] **Modularização de Modais:** extraídos `ListaComprasEconomoModal.tsx`, `RelatorioEstoquePeriodoModal.tsx` e `utils/pdfImpressao.ts` de `GerenteLogistica.tsx`.
 
 ---
 
@@ -32,14 +36,14 @@ Registro vivo das melhorias técnicas, integrações pendentes e evoluções pla
 ## Pendências — Prioridade Média (Arquitetura, Segurança & Qualidade)
 
 ### 3. Segurança & Banco de Dados
-- [ ] **Adoção do Alembic:** substituir migrações manuais em `_migrar_colunas_pendentes` (`backend/app/main.py`) por versões controladas via Alembic.
-- [ ] **Remoção de Segredos Padrão:** exigir `SECRET_KEY` e `ASAAS_WEBHOOK_SECRET` via variáveis de ambiente sem fallback inseguro (`backend/app/core/config.py` e `webhook_router.py`).
-- [ ] **Modernizar `datetime.utcnow()`:** migrar ocorrências de `datetime.utcnow()` para `datetime.now(timezone.utc)` (evitando `DeprecationWarning` no Python 3.12+).
+- [x] **Adoção do Alembic:** configurado em `backend/alembic.ini` e `backend/alembic/` com `0001_baseline.py` (mantido `_migrar_colunas_pendentes` como fallback de startup).
+- [x] **Remoção de Segredos Padrão:** `ASAAS_WEBHOOK_SECRET` movido para `Configuracoes` em `backend/app/core/config.py` sem fallback hardcoded em `webhook_router.py`. *(Pendente: exigir `SECRET_KEY` obrigatória em produção sem valor padrão).*
+- [x] **Modernizar `datetime.utcnow()`:** todas as ocorrências em `backend/app/` migradas para `utc_now()` (`backend/app/core/datetime_utils.py`) e `datetime.now(timezone.utc)` (`security.py`).
 
 ### 4. Manutenibilidade & Consolidação
-- [ ] **Modularização de Páginas Grandes:** dividir `GerenteLogistica.tsx`, `Comandas.tsx` e `PortalCliente.tsx` em subcomponentes menores e focados.
-- [ ] **Consolidação do App Mobile:** aposentar/arquivar a pasta `mobile/` (Expo/React Native) após validação do APK único gerado via `frontend/android/` (Capacitor).
+- [x] **Modularização de Páginas Grandes (Parcial):** `ListaComprasEconomoModal.tsx`, `RelatorioEstoquePeriodoModal.tsx` e `pdfImpressao.ts` extraídos de `GerenteLogistica.tsx`. *(Pendente: modularizar `Comandas.tsx` e `PortalCliente.tsx`).*
+- [ ] **Manutenção do App Mobile:** pasta `mobile/` (Expo/React Native) **mantida** no repositório por decisão do projeto.
 
 ### 5. Cobertura de Testes Automatizados
-- [ ] **Testes de Integração Backend:** cobrir baixa FEFO de lotes, trava de limite/pausa de dependentes, idempotência de `POST /checkout/iniciar-pagamento` e processamento do webhook.
-- [ ] **Testes Frontend (`vitest` / `playwright`):** cobrir `barcodeRouter`, fluxo híbrido do PDV e seleção múltipla de EANs.
+- [x] **Testes Unitários Backend (Parcial):** `backend/tests/test_core_flows.py` expandido (5 testes cobrindo `MockPaymentProvider`, `RealtimeBus`, schemas de cliente/pagamento, hash/JWT e `utc_now`). *(Pendente: testes de integração com PostgreSQL para baixa FEFO, trava de dependentes e idempotência de checkout/webhook).*
+- [x] **Testes Frontend (Parcial):** `frontend/src/services/barcodeRouter.test.ts` criado e executado com `node --test` (5 casos cobrindo `CMD-*`, `USR-*`, legados, `PRD-*`/EAN, `ADM-*` e `UNKNOWN`). *(Pendente: testes E2E com `playwright` para fluxo híbrido do PDV e seleção múltipla de EANs).*

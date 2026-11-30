@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class TipoMovimentacao(str, enum.Enum):
     ENTRADA_COMPRA = "entrada_compra"
@@ -43,7 +44,7 @@ class MovimentacaoEstoque(Base):
     local_origem = Column(String(30), nullable=True)
     local_destino = Column(String(30), nullable=True)
     motivo = Column(String(255), nullable=True)
-    data_movimentacao = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    data_movimentacao = Column(DateTime, default=utc_now, nullable=False, index=True)
 
     # Campos de Auditoria e Rastreabilidade Integral
     operador_id = Column(Integer, ForeignKey("agape_usuarios.id"), nullable=True, index=True)

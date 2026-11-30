@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, Date
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from app.core.database import Base
+from app.core.datetime_utils import utc_now
 
 class LoteEstoque(Base):
     """Rastreamento de Lote e Validade (Armazém/Dispensa vs. Geladeira/Gôndola) no Salão de Ágapes."""
@@ -20,7 +21,7 @@ class LoteEstoque(Base):
     preco_custo_unitario = Column(Float, nullable=False, default=0.0)
     
     ativo = Column(Boolean, default=True)
-    data_cadastro = Column(DateTime, default=datetime.utcnow)
+    data_cadastro = Column(DateTime, default=utc_now)
 
     produto = relationship("Produto", back_populates="lotes")
     estabelecimento = relationship("Estabelecimento")

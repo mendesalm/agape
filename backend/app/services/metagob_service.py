@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.core.config import config
 from app.core.logger import logger
 from app.models.cliente import Cliente, CarteiraCliente
+from app.core.datetime_utils import utc_now
 
 class MetaGobService:
     """
@@ -85,7 +86,7 @@ class MetaGobService:
             return {
                 "valid": False,
                 "message": "CIM e PIN são obrigatórios para validação.",
-                "verified_at": datetime.utcnow().isoformat() + "Z"
+                "verified_at": utc_now().isoformat() + "Z"
             }
 
         # Modo Sandbox / Simulação local (quando credenciais de produção não foram preenchidas)
@@ -101,14 +102,14 @@ class MetaGobService:
                         "loja": "ARLS Fraternidade e Confraternização Nº 0001",
                         "situacao": "REGULAR"
                     },
-                    "verified_at": datetime.utcnow().isoformat() + "Z",
+                    "verified_at": utc_now().isoformat() + "Z",
                     "mensagem": "Obreiro validado com sucesso via e-GOB Card (Sandbox)."
                 }
             else:
                 return {
                     "valid": False,
                     "message": "PIN incorreto, expirado ou derrubado após tentativas excessivas (Sandbox).",
-                    "verified_at": datetime.utcnow().isoformat() + "Z"
+                    "verified_at": utc_now().isoformat() + "Z"
                 }
 
         # Conexão Real com a API MetaGOB
@@ -140,7 +141,7 @@ class MetaGobService:
                     return {
                         "valid": dados.get("valid", False),
                         "member": dados.get("member"),
-                        "verified_at": dados.get("verified_at") or (datetime.utcnow().isoformat() + "Z"),
+                        "verified_at": dados.get("verified_at") or (utc_now().isoformat() + "Z"),
                         "mensagem": "Identidade e regularidade maçônica confirmadas pelo GOB." if dados.get("valid") else "PIN inválido ou expirado."
                     }
                 elif res.status_code in [400, 422]:
@@ -149,28 +150,28 @@ class MetaGobService:
                     return {
                         "valid": False,
                         "message": msg,
-                        "verified_at": datetime.utcnow().isoformat() + "Z"
+                        "verified_at": utc_now().isoformat() + "Z"
                     }
                 else:
                     logger.error(f"MetaGOB retornou HTTP {res.status_code}: {res.text}")
                     return {
                         "valid": False,
                         "message": f"Não foi possível validar o PIN junto ao MetaGOB (HTTP {res.status_code}).",
-                        "verified_at": datetime.utcnow().isoformat() + "Z"
+                        "verified_at": utc_now().isoformat() + "Z"
                     }
         except httpx.TimeoutException:
             logger.warning(f"Timeout ao consultar MetaGOB para CIM {cim_limpo}")
             return {
                 "valid": False,
                 "message": "Tempo limite esgotado ao consultar a base do MetaGOB. Tente novamente.",
-                "verified_at": datetime.utcnow().isoformat() + "Z"
+                "verified_at": utc_now().isoformat() + "Z"
             }
         except Exception as e:
             logger.error(f"Erro inesperado ao consultar MetaGOB: {str(e)}")
             return {
                 "valid": False,
                 "message": f"Erro de comunicação com o serviço do MetaGOB: {str(e)}",
-                "verified_at": datetime.utcnow().isoformat() + "Z"
+                "verified_at": utc_now().isoformat() + "Z"
             }
 
     @classmethod
@@ -217,7 +218,7 @@ class MetaGobService:
             if loja_membro:
                 cliente.nome_loja_origem = loja_membro
             cliente.validado_metagob = True
-            cliente.data_validacao_metagob = datetime.utcnow()
+            cliente.data_validacao_metagob = utc_now()
         else:
             # Cadastra novo cliente como IRMAO_VISITANTE ou do Quadro
             chave_cpf = f"CIM:{cim_membro}"
@@ -230,7 +231,7 @@ class MetaGobService:
                 nome_loja_origem=loja_membro or "Grande Oriente do Brasil",
                 tipo_consumidor="IRMAO_VISITANTE",
                 validado_metagob=True,
-                data_validacao_metagob=datetime.utcnow(),
+                data_validacao_metagob=utc_now(),
                 observacao="Cadastrado e autenticado via validação dinâmica e-GOB Card."
             )
             db.add(cliente)

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import bcrypt
 import jwt
@@ -24,10 +24,11 @@ def verificar_senha(senha_plana: str, senha_hash: str) -> bool:
 
 def criar_token_acesso(dados: dict, expira_em_delta: Optional[timedelta] = None) -> str:
     dados_para_codificar = dados.copy()
+    agora = datetime.now(timezone.utc)
     if expira_em_delta:
-        expira_em = datetime.utcnow() + expira_em_delta
+        expira_em = agora + expira_em_delta
     else:
-        expira_em = datetime.utcnow() + timedelta(minutes=config.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expira_em = agora + timedelta(minutes=config.ACCESS_TOKEN_EXPIRE_MINUTES)
         
     dados_para_codificar.update({"exp": expira_em})
     
