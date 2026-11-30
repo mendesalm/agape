@@ -27,6 +27,8 @@ interface Estabelecimento {
   cnpj?: string;
   logo_url?: string;
   modo_operacao: 'honesty_market' | 'hibrido' | 'restrito';
+  point_device_id?: string | null;
+  impressora_rede_ip?: string | null;
   ativo: boolean;
   data_cadastro?: string;
   total_produtos: number;
@@ -166,7 +168,9 @@ export function Instancias() {
         nome_fantasia: estSelecionado.nome_fantasia,
         cnpj: estSelecionado.cnpj || undefined,
         logo_url: estSelecionado.logo_url || undefined,
-        modo_operacao: estSelecionado.modo_operacao
+        modo_operacao: estSelecionado.modo_operacao,
+        point_device_id: estSelecionado.point_device_id || null,
+        impressora_rede_ip: estSelecionado.impressora_rede_ip || null,
       });
       setIsModalEditarOpen(false);
       setEstSelecionado(null);
@@ -664,6 +668,29 @@ export function Instancias() {
                   onChange={e => setEstSelecionado({ ...estSelecionado, logo_url: e.target.value })} 
                   className="w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500" 
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Device ID Point Smart 2</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: PAX_A910__..."
+                    value={estSelecionado.point_device_id || ''}
+                    onChange={e => setEstSelecionado({ ...estSelecionado, point_device_id: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border rounded-xl text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">IP Impressora Rede (9100)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 192.168.1.50"
+                    value={estSelecionado.impressora_rede_ip || ''}
+                    onChange={e => setEstSelecionado({ ...estSelecionado, impressora_rede_ip: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border rounded-xl text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
               </div>
 
               <div className="pt-4 flex justify-end gap-2 border-t border-gray-100">

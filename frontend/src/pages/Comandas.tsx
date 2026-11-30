@@ -34,6 +34,7 @@ import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 import type { BarcodeAction } from '../services/barcodeRouter';
 import { getRuntimeConfig } from '../config/runtimeProfile';
 import { emitirFeedbackBip } from '../services/cameraScannerService';
+import { imprimirCupomSilencioso } from '../services/printerService';
 
 interface ItemComanda {
   id: number;
@@ -1806,7 +1807,23 @@ export function Comandas() {
           clienteNome={comandaBalcaoAtiva.nome_cliente}
           clienteCim={clienteDetalhesAtivo?.cliente?.cim}
           identificadorCartao={comandaBalcaoAtiva.identificador_cartao}
-          onSuccess={(comp) => {
+          onSuccess={async (comp) => {
+            if (isKioskLayout) {
+              await imprimirCupomSilencioso({
+                lojaNome: lojaNome,
+                comandaId: comp.comanda_id,
+                clienteNome: comp.cliente_nome || 'Consumidor',
+                itens: (comp.itens || []).map((i) => ({
+                  nome: i.produto_nome,
+                  quantidade: i.quantidade,
+                  valorUnitario: i.valor_unitario,
+                  subtotal: i.subtotal,
+                })),
+                total: comp.total,
+                formaPagamento: comp.forma_pagamento || 'PAGO',
+                dataHora: comp.data_hora || new Date().toLocaleString('pt-BR'),
+              });
+            }
             setComprovanteAtual(comp);
             setIsModalComprovanteOpen(true);
             finalizarAtendimentoBalcao();

@@ -10,6 +10,8 @@ class EstabelecimentoBase(BaseModel):
     cnpj: Optional[str] = Field(None, max_length=18)
     logo_url: Optional[str] = Field(None, max_length=255)
     modo_operacao: ModoOperacao = Field(default=ModoOperacao.HONESTY_MARKET, description="Modo operacional do bar")
+    point_device_id: Optional[str] = Field(None, max_length=80)
+    impressora_rede_ip: Optional[str] = Field(None, max_length=45)
     ativo: bool = True
 
 class EstabelecimentoCreate(EstabelecimentoBase):
@@ -23,6 +25,8 @@ class EstabelecimentoUpdate(BaseModel):
     cnpj: Optional[str] = None
     logo_url: Optional[str] = None
     modo_operacao: Optional[ModoOperacao] = None
+    point_device_id: Optional[str] = None
+    impressora_rede_ip: Optional[str] = None
     ativo: Optional[bool] = None
 
 class TenantStatusUpdate(BaseModel):

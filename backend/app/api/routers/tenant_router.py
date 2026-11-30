@@ -134,6 +134,8 @@ async def listar_estabelecimentos(
             cnpj=est.cnpj,
             logo_url=est.logo_url,
             modo_operacao=est.modo_operacao,
+            point_device_id=est.point_device_id,
+            impressora_rede_ip=est.impressora_rede_ip,
             ativo=est.ativo,
             data_cadastro=est.data_cadastro,
             total_produtos=total_p,

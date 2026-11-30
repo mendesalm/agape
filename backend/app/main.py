@@ -24,6 +24,7 @@ from app.api.routers.cartao_router import router as cartao_router
 from app.api.routers.metagob_router import router as metagob_router
 from app.api.routers.catalogo_mestre_router import router as catalogo_mestre_router
 from app.api.routers.realtime_router import router as realtime_router
+from app.services.realtime_bus import realtime_bus
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -90,9 +91,11 @@ async def lifespan(app: FastAPI):
         await conn.run_sync(_migrar_colunas_pendentes)
         logger.info("Tabelas do banco de dados sincronizadas.")
 
+    await realtime_bus.start_pg_listener()
     logger.info("API do BipFy iniciada com sucesso.")
     yield
     # Executado ao encerrar a aplicação
+    await realtime_bus.stop_pg_listener()
     logger.info("API do BipFy sendo desligada.")
 
 app = FastAPI(
