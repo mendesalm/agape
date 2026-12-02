@@ -29,6 +29,7 @@ import { LeitorQrCameraModal } from '../components/LeitorQrCameraModal';
 import { ProdutoGlassThumb } from '../components/ProdutoGlassThumb';
 import { FecharComandaModal } from '../components/FecharComandaModal';
 import { ComprovanteTermicoModal, type DadosComprovante } from '../components/ComprovanteTermicoModal';
+import { GeradorComandasLoteModal } from '../components/GeradorComandasLoteModal';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 import type { BarcodeAction } from '../services/barcodeRouter';
@@ -137,9 +138,10 @@ export function Comandas() {
   const [comprovanteAtual, setComprovanteAtual] = useState<DadosComprovante | null>(null);
   const [isModalComprovanteOpen, setIsModalComprovanteOpen] = useState(false);
 
-  // Devolver Cartão Coringa
+  // Devolver Cartão Coringa e Gerador em Lote
   const [isModalDevolverCoringaOpen, setIsModalDevolverCoringaOpen] = useState(false);
   const [devolverCodigoCartao, setDevolverCodigoCartao] = useState('');
+  const [isModalGeradorLoteOpen, setIsModalGeradorLoteOpen] = useState(false);
 
   const inputCartaoRef = useRef<HTMLInputElement>(null);
 
@@ -602,6 +604,14 @@ export function Comandas() {
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Abertas ({comandasAbertas.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsModalGeradorLoteOpen(true)}
+              className="w-8 h-8 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 flex items-center justify-center text-cyan-300 transition"
+              title="Gerar e Imprimir Comandas Genéricas (Lote QR)"
+            >
+              <QrCode size={14} />
             </button>
             <button
               type="button"
@@ -1776,6 +1786,12 @@ export function Comandas() {
           </form>
         </div>
       )}
+
+      {/* MODAL GERADOR DE COMANDAS GENÉRICAS EM LOTE */}
+      <GeradorComandasLoteModal
+        isOpen={isModalGeradorLoteOpen}
+        onClose={() => setIsModalGeradorLoteOpen(false)}
+      />
 
       {/* LEITOR DE CÂMERA REAL */}
       {isCameraAberta && (

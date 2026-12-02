@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+import re
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -329,8 +330,8 @@ async def obter_meu_identificador_digital(
     cpf_raw = cliente.cpf
     cpf_mask = f"***.***.{cpf_raw[-5:-2] if len(cpf_raw) >= 5 else '***'}-{cpf_raw[-2:] if len(cpf_raw) >= 2 else '**'}"
 
-    # Tag de Identificação Oficial BipFy que o operador / geladeira leem
-    qr_tag = f"BIPFY:CLIENTE:{cliente.cpf}"
+    # Tag de Identificação Oficial do cliente (padrão USR-<id>)
+    qr_tag = f"USR-{cliente.id}"
 
     return IdentificadorClienteResponse(
         identificador_qr=qr_tag,
@@ -340,3 +341,123 @@ async def obter_meu_identificador_digital(
         saldo_carteira=saldo,
         data_geracao=utc_now()
     )
+
+
+# ==============================================================
+# GERAÇÃO EM LOTE DE COMANDAS GENÉRICAS (CARTÕES CORINGA)
+# ==============================================================
+class GerarLoteCartoesRequest(BaseModel):
+    quantidade: int = Field(50, ge=1, le=500, description="Quantidade de comandas genéricas a gerar (1 a 500)")
+    prefixo: str = Field("CMD", min_length=2, max_length=12, description="Prefixo alfanumérico (ex: CMD, CRG)")
+
+
+class CartaoLoteItemResponse(BaseModel):
+    id: int
+    codigo_identificador: str
+    status: str
+    criado_em: datetime
+
+
+class GerarLoteCartoesResponse(BaseModel):
+    prefixo: str
+    quantidade_gerada: int
+    primeiro_codigo: str
+    ultimo_codigo: str
+    cartoes: List[CartaoLoteItemResponse]
+
+
+def _normalizar_prefixo_lote(prefixo: str) -> str:
+    limpo = re.sub(r"[^A-Z0-9-]", "", (prefixo or "CMD").upper()).strip("-")
+    return limpo or "CMD"
+
+
+@router.post("/gerar-lote", response_model=GerarLoteCartoesResponse, status_code=status.HTTP_201_CREATED)
+async def gerar_lote_comandas_genericas(
+    dados: GerarLoteCartoesRequest,
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    """
+    Gera um lote sequencial de comandas genéricas reutilizáveis (`CartaoFisico` do tipo
+    `CORINGA_TEMPORARIO` com status `DISPONIVEL`), ex.: `CMD-0001` a `CMD-0200`.
+    """
+    tenant_id = usuario_atual.tenant_id
+    prefixo = _normalizar_prefixo_lote(dados.prefixo)
+
+    res_exist = await db.execute(
+        select(CartaoFisico.codigo_identificador).where(
+            CartaoFisico.tenant_id == tenant_id,
+            CartaoFisico.codigo_identificador.like(f"{prefixo}-%"),
+        )
+    )
+    existentes = res_exist.scalars().all()
+
+    maior_seq = 0
+    padrao_seq = re.compile(rf"^{re.escape(prefixo)}-(\d+)$")
+    for cod in existentes:
+        m = padrao_seq.match((cod or "").upper())
+        if m:
+            maior_seq = max(maior_seq, int(m.group(1)))
+
+    largura = max(4, len(str(maior_seq + dados.quantidade)))
+    novos_cartoes: List[CartaoFisico] = []
+    for i in range(1, dados.quantidade + 1):
+        seq = maior_seq + i
+        codigo = f"{prefixo}-{seq:0{largura}d}"
+        novos_cartoes.append(
+            CartaoFisico(
+                tenant_id=tenant_id,
+                codigo_identificador=codigo,
+                tipo=TipoCartaoFisico.CORINGA_TEMPORARIO,
+                status=StatusCartaoFisico.DISPONIVEL,
+            )
+        )
+
+    db.add_all(novos_cartoes)
+    await db.commit()
+    for cartao in novos_cartoes:
+        await db.refresh(cartao)
+
+    return GerarLoteCartoesResponse(
+        prefixo=prefixo,
+        quantidade_gerada=len(novos_cartoes),
+        primeiro_codigo=novos_cartoes[0].codigo_identificador,
+        ultimo_codigo=novos_cartoes[-1].codigo_identificador,
+        cartoes=[
+            CartaoLoteItemResponse(
+                id=c.id,
+                codigo_identificador=c.codigo_identificador,
+                status=c.status.value,
+                criado_em=c.criado_em,
+            )
+            for c in novos_cartoes
+        ],
+    )
+
+
+@router.get("/lote", response_model=List[CartaoLoteItemResponse])
+async def listar_comandas_genericas(
+    status_filtro: Optional[str] = Query(None, description="DISPONIVEL, EM_USO ou EXTRAVIADO"),
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    """Lista as comandas genéricas (cartões coringa) cadastradas na loja."""
+    stmt = select(CartaoFisico).where(CartaoFisico.tenant_id == usuario_atual.tenant_id)
+    if status_filtro:
+        try:
+            st_enum = StatusCartaoFisico(status_filtro.upper())
+            stmt = stmt.where(CartaoFisico.status == st_enum)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="status_filtro inválido. Use DISPONIVEL, EM_USO ou EXTRAVIADO.")
+
+    res = await db.execute(stmt.order_by(CartaoFisico.id.asc()))
+    cartoes = res.scalars().all()
+    return [
+        CartaoLoteItemResponse(
+            id=c.id,
+            codigo_identificador=c.codigo_identificador,
+            status=c.status.value,
+            criado_em=c.criado_em,
+        )
+        for c in cartoes
+    ]

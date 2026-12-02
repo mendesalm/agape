@@ -1,0 +1,318 @@
+import React, { useEffect, useState } from 'react';
+import QRCode from 'react-qr-code';
+import { Printer, QrCode, RefreshCw, Sparkles, X } from 'lucide-react';
+import { api } from '../services/api';
+
+interface CartaoLoteItem {
+  id: number;
+  codigo_identificador: string;
+  status: string;
+  criado_em: string;
+}
+
+interface GeradorComandasLoteModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
+  const [quantidade, setQuantidade] = useState<number>(50);
+  const [prefixo, setPrefixo] = useState<string>('CMD');
+  const [gerando, setGerando] = useState<boolean>(false);
+  const [carregando, setCarregando] = useState<boolean>(false);
+  const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
+  const [loteRecente, setLoteRecente] = useState<CartaoLoteItem[] | null>(null);
+  const [mensagem, setMensagem] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const carregarExistentes = async () => {
+    try {
+      setCarregando(true);
+      setErro(null);
+      const res = await api.get<CartaoLoteItem[]>('/cartoes/lote');
+      setCartoes(Array.isArray(res.data) ? res.data : []);
+    } catch (err: any) {
+      setErro(err.response?.data?.detail || 'Erro ao carregar comandas genéricas.');
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      setLoteRecente(null);
+      setMensagem(null);
+      carregarExistentes();
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const listaParaExibir = loteRecente ?? cartoes;
+
+  const handleGerarLote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setGerando(true);
+      setErro(null);
+      setMensagem(null);
+      const res = await api.post('/cartoes/gerar-lote', {
+        quantidade: Number(quantidade),
+        prefixo: prefixo.trim() || 'CMD',
+      });
+      const gerados: CartaoLoteItem[] = res.data?.cartoes || [];
+      setLoteRecente(gerados);
+      setMensagem(
+        `${res.data.quantidade_gerada} comandas geradas (${res.data.primeiro_codigo} até ${res.data.ultimo_codigo}).`
+      );
+      await carregarExistentes();
+    } catch (err: any) {
+      setErro(err.response?.data?.detail || 'Erro ao gerar lote de comandas.');
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const handleImprimirFolhaA4 = () => {
+    const area = document.getElementById('lote-qr-print-area');
+    if (!area) return;
+    const win = window.open('', '_blank', 'width=960,height=720');
+    if (!win) {
+      alert('Permita pop-ups para abrir a folha de impressão A4.');
+      return;
+    }
+
+    win.document.write(`
+      <!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8" />
+          <title>Comandas Genéricas QR Code — E-Sigma Taverna</title>
+          <style>
+            @page { size: A4 portrait; margin: 10mm; }
+            * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+            body { margin: 0; color: #0f172a; background: #fff; }
+            .grid {
+              display: grid;
+              grid-template-columns: repeat(4, 1fr);
+              gap: 8mm;
+            }
+            .card {
+              border: 1px dashed #64748b;
+              border-radius: 6px;
+              padding: 6mm 4mm;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              text-align: center;
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+            .brand { font-size: 8pt; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 3mm; text-transform: uppercase; }
+            .code { font-size: 11pt; font-weight: 800; font-family: monospace; margin-top: 3mm; color: #0f172a; }
+            .hint { font-size: 7pt; color: #64748b; margin-top: 1mm; }
+          </style>
+        </head>
+        <body>
+          <div class="grid">${area.innerHTML}</div>
+          <script>
+            window.onload = function() {
+              setTimeout(function() { window.print(); }, 250);
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl bg-[#0f131c] border border-cyan-400/30 shadow-2xl overflow-hidden text-white">
+        {/* Cabeçalho */}
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-[#131926]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300">
+              <QrCode size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-white">
+                Gerador de Comandas Genéricas (Lote QR)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Gere até 500 cartões reutilizáveis (`CMD-*`) e imprima em folha A4.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Formulário de geração */}
+        <form onSubmit={handleGerarLote} className="p-4 sm:p-5 border-b border-white/10 space-y-3 bg-[#101521]">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Prefixo</label>
+              <input
+                type="text"
+                value={prefixo}
+                onChange={(e) => setPrefixo(e.target.value.toUpperCase())}
+                maxLength={12}
+                placeholder="CMD"
+                className="w-full px-3 py-2 rounded-xl bg-[#181f30] border border-white/10 text-xs font-mono text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Quantidade</label>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={quantidade}
+                onChange={(e) => setQuantidade(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                className="w-full px-3 py-2 rounded-xl bg-[#181f30] border border-white/10 text-xs font-mono text-white"
+              />
+            </div>
+
+            <div className="flex gap-1.5 flex-wrap">
+              {[20, 50, 100, 200].map((qtd) => (
+                <button
+                  key={qtd}
+                  type="button"
+                  onClick={() => setQuantidade(qtd)}
+                  className={`px-2.5 py-2 rounded-xl text-[11px] font-bold border transition ${
+                    quantidade === qtd
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                      : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {qtd}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={gerando}
+              className="w-full py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 transition"
+            >
+              <Sparkles size={14} />
+              {gerando ? 'Gerando...' : 'Gerar Novo Lote'}
+            </button>
+          </div>
+
+          {mensagem && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-xs font-semibold">
+              {mensagem}
+            </div>
+          )}
+          {erro && (
+            <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200 text-xs font-semibold">
+              {erro}
+            </div>
+          )}
+        </form>
+
+        {/* Barra de ações da prévia */}
+        <div className="px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 bg-[#0d111a]">
+          <div className="flex items-center gap-2 text-xs text-slate-300">
+            <span className="font-bold">
+              {loteRecente
+                ? `Exibindo lote recém-gerado (${loteRecente.length})`
+                : `Total cadastrado na loja (${cartoes.length})`}
+            </span>
+            {loteRecente && (
+              <button
+                type="button"
+                onClick={() => setLoteRecente(null)}
+                className="text-[11px] text-cyan-300 underline"
+              >
+                Ver todos ({cartoes.length})
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={carregarExistentes}
+              disabled={carregando}
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <RefreshCw size={13} className={carregando ? 'animate-spin' : ''} />
+              Atualizar
+            </button>
+            <button
+              type="button"
+              onClick={handleImprimirFolhaA4}
+              disabled={listaParaExibir.length === 0}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center gap-1.5"
+            >
+              <Printer size={14} />
+              Imprimir Folha A4 ({listaParaExibir.length})
+            </button>
+          </div>
+        </div>
+
+        {/* Grade de pré-visualização */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-[#090c12]">
+          {listaParaExibir.length === 0 ? (
+            <div className="text-center py-10 text-xs text-slate-400">
+              Nenhuma comanda genérica cadastrada ainda. Informe a quantidade acima e clique em <strong>Gerar Novo Lote</strong>.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+              {listaParaExibir.map((c) => (
+                <div
+                  key={c.id}
+                  className="rounded-2xl bg-white text-slate-900 p-3 flex flex-col items-center justify-center text-center shadow"
+                >
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                    E-Sigma Taverna
+                  </span>
+                  <QRCode value={c.codigo_identificador} size={88} level="M" />
+                  <span className="mt-2 font-mono font-black text-xs text-slate-900">
+                    {c.codigo_identificador}
+                  </span>
+                  <span
+                    className={`mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                      c.status === 'DISPONIVEL'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : c.status === 'EM_USO'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {c.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Área oculta formatada para impressão A4 limpa */}
+          <div id="lote-qr-print-area" className="hidden">
+            {listaParaExibir.map((c) => (
+              <div key={`print-${c.id}`} className="card">
+                <div className="brand">E-Sigma Taverna</div>
+                <QRCode value={c.codigo_identificador} size={110} level="M" />
+                <div className="code">{c.codigo_identificador}</div>
+                <div className="hint">Comanda Reutilizável</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

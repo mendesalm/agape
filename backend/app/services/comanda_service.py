@@ -65,8 +65,27 @@ class ComandaService:
         identificador_limpo = identificador_cartao.strip()
         cli_id_extraido, cmd_id_extraida, termo_qr = extrair_referencia_qr_cliente(identificador_limpo)
 
+        # Verifica se o código pertence a um Cartão Genérico cadastrado no tenant
+        res_cartao_fisico = await self.db.execute(
+            select(CartaoFisico).where(
+                CartaoFisico.tenant_id == self.tenant_id,
+                CartaoFisico.codigo_identificador == identificador_limpo,
+            )
+        )
+        cartao_fisico = res_cartao_fisico.scalars().first()
+        if cartao_fisico:
+            if cartao_fisico.status == StatusCartaoFisico.EXTRAVIADO:
+                raise RegraNegocioException(
+                    f"O cartão genérico '{identificador_limpo}' está marcado como EXTRAVIADO."
+                )
+            if cartao_fisico.status == StatusCartaoFisico.DISPONIVEL:
+                raise RegraNegocioException(
+                    f"A comanda genérica '{identificador_limpo}' ainda não foi vinculada a um cliente. "
+                    f"Vincule-a na recepção ou informe o CPF/CIM do cliente."
+                )
+
         comanda = await self.repo_comanda.buscar_por_cartao(identificador_limpo)
-        if not comanda and cmd_id_extraida:
+        if not comanda and cmd_id_extraida and not cartao_fisico:
             comanda_por_id = await self.repo_comanda.buscar_por_id(cmd_id_extraida)
             if comanda_por_id and comanda_por_id.status == StatusComanda.ABERTA:
                 comanda = comanda_por_id

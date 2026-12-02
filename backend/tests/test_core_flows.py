@@ -18,6 +18,7 @@ from app.core.datetime_utils import utc_now
 from app.core.qr_utils import extrair_referencia_qr_cliente
 from app.api.routers.comanda_router import ClienteCadastroAgapeRequest
 from app.api.routers.checkout_router import IniciarPagamentoRequest
+from app.api.routers.cartao_router import _normalizar_prefixo_lote, GerarLoteCartoesRequest
 from pydantic import ValidationError
 
 
@@ -110,6 +111,14 @@ class TestCoreFlows(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(extrair_referencia_qr_cliente("AGAPE:CLI:14:272875"), (14, None, "14"))
         self.assertEqual(extrair_referencia_qr_cliente("TAVERNA:CLI:7"), (7, None, "7"))
         self.assertEqual(extrair_referencia_qr_cliente("AGAPE:CLIENTE:123456"), (None, None, "123456"))
+
+    async def test_gerador_lote_cartoes_prefixo_e_schema(self):
+        self.assertEqual(_normalizar_prefixo_lote(" cmd: "), "CMD")
+        self.assertEqual(_normalizar_prefixo_lote("crg-t1"), "CRG-T1")
+        req = GerarLoteCartoesRequest(quantidade=200, prefixo="CMD")
+        self.assertEqual(req.quantidade, 200)
+        with self.assertRaises(ValidationError):
+            GerarLoteCartoesRequest(quantidade=501, prefixo="CMD")
 
 
 if __name__ == "__main__":
