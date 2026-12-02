@@ -9,6 +9,7 @@ from datetime import datetime
 from app.core.database import obter_sessao
 from app.api.dependencias import obter_usuario_logado
 from app.core.security import obter_hash_senha
+from app.core.qr_utils import extrair_referencia_qr_cliente
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente
 from app.models.estabelecimento import Estabelecimento, ModoOperacao
@@ -109,24 +110,22 @@ async def identificar_consumidor_por_cim_ou_cpf(
     Familiar ('familiares') ou Convidado ('agape_clientes') usando CIM, CPF ou QR Code.
     Retorna APENAS dados sanitizados para o operador do balcão (sem graus ou dados secretos da Loja).
     """
-    termo = identificador.strip()
-    for prefixo in ["AGAPE:CLIENTE:", "BIPFY:CLIENTE:", "BARIX:CLIENTE:"]:
-        if termo.upper().startswith(prefixo):
-            termo = termo[len(prefixo):].strip()
-
+    cli_id_extraido, _, termo = extrair_referencia_qr_cliente(identificador)
     termo_limpo = termo.replace(".", "").replace("-", "").strip()
 
-    # 1. Busca primeiro em agape_clientes (por CPF exato, CPF limpo ou CIM)
+    # 1. Busca primeiro em agape_clientes (por ID do QR, CPF exato, CPF limpo ou CIM)
+    condicoes = [
+        Cliente.cpf == termo,
+        Cliente.cpf == termo_limpo,
+        Cliente.cim == termo,
+        Cliente.cim == termo_limpo,
+        Cliente.cpf == f"CIM:{termo_limpo}",
+    ]
+    if cli_id_extraido:
+        condicoes.append(Cliente.id == cli_id_extraido)
+
     res_cli = await db.execute(
-        select(Cliente).where(
-            or_(
-                Cliente.cpf == termo,
-                Cliente.cpf == termo_limpo,
-                Cliente.cim == termo,
-                Cliente.cim == termo_limpo,
-                Cliente.cpf == f"CIM:{termo_limpo}"
-            )
-        )
+        select(Cliente).where(or_(*condicoes))
     )
     cliente = res_cli.scalars().first()
 
@@ -242,7 +241,7 @@ async def identificar_consumidor_por_cim_ou_cpf(
         cim=cliente.cim,
         tipo_consumidor=cliente.tipo_consumidor,
         nome_loja_origem=cliente.nome_loja_origem,
-        identificador_qr=f"AGAPE:CLIENTE:{chave_qr}",
+        identificador_qr=f"USR-{cliente.id}",
         comanda_aberta_id=comanda_aberta.id if comanda_aberta else None,
         saldo_carteira=saldo
     )
@@ -331,7 +330,7 @@ async def cadastrar_cliente_nao_macom(
         cim=None,
         tipo_consumidor=cliente.tipo_consumidor,
         nome_irmao_responsavel=nome_irmao_resp,
-        identificador_qr=f"AGAPE:CLIENTE:{cliente.cpf}",
+        identificador_qr=f"USR-{cliente.id}",
         comanda_aberta_id=comanda_aberta.id if comanda_aberta else None,
         saldo_carteira=0.0
     )

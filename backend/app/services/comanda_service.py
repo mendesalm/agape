@@ -25,6 +25,7 @@ from app.models.transacao_financeira import TransacaoFinanceira, TipoTransacao
 from app.services.carteira_service import CarteiraService
 from app.core.exceptions import NaoEncontradoException, RegraNegocioException
 from app.core.datetime_utils import utc_now
+from app.core.qr_utils import extrair_referencia_qr_cliente
 
 class ComandaService:
     def __init__(self, db: AsyncSession, tenant_id: int):
@@ -62,7 +63,13 @@ class ComandaService:
         Vincula automaticamente o Cliente caso o cartão pertença a um irmão/visitante.
         """
         identificador_limpo = identificador_cartao.strip()
+        cli_id_extraido, cmd_id_extraida, termo_qr = extrair_referencia_qr_cliente(identificador_limpo)
+
         comanda = await self.repo_comanda.buscar_por_cartao(identificador_limpo)
+        if not comanda and cmd_id_extraida:
+            comanda_por_id = await self.repo_comanda.buscar_por_id(cmd_id_extraida)
+            if comanda_por_id and comanda_por_id.status == StatusComanda.ABERTA:
+                comanda = comanda_por_id
 
         # Se não existe comanda aberta, verifica vínculo de cliente
         cliente_id_vinculado: Optional[int] = None
@@ -99,21 +106,16 @@ class ComandaService:
                     f"Aponte a câmera para o QR Code do CLIENTE (ou digite CPF/CIM)."
                 )
 
-            # Suporte a QR Code oficial da Credencial Digital Ágape (Ex: AGAPE:CLI:14 ou AGAPE:CLI:14:123456)
-            cli_id_extraido = None
-            if identificador_limpo.startswith("AGAPE:CLI:"):
-                partes = identificador_limpo.split(":")
-                if len(partes) >= 3 and partes[2].isdigit():
-                    cli_id_extraido = int(partes[2])
-
-            cpf_digitos = identificador_limpo.replace('.', '').replace('-', '').replace('/', '').strip()
+            # Suporte a QR Code oficial (USR-<id>) e legados (AGAPE:CLI:<id> / TAVERNA:CLI:<id>)
+            termo_busca = termo_qr or identificador_limpo
+            cpf_digitos = termo_busca.replace('.', '').replace('-', '').replace('/', '').strip()
             
             condicoes_cliente = [
-                Cliente.cpf == identificador_limpo,
+                Cliente.cpf == termo_busca,
                 Cliente.cpf == cpf_digitos,
-                Cliente.cim == identificador_limpo,
-                Cliente.cpf == f"CIM:{identificador_limpo}",
-                Cliente.nome.ilike(f"%{identificador_limpo}%")
+                Cliente.cim == termo_busca,
+                Cliente.cpf == f"CIM:{termo_busca}",
+                Cliente.nome.ilike(f"%{termo_busca}%")
             ]
             if cli_id_extraido:
                 condicoes_cliente.append(Cliente.id == cli_id_extraido)

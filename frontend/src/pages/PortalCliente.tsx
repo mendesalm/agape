@@ -122,12 +122,11 @@ export const PortalCliente: React.FC = () => {
   const [cartaoAtivo, setCartaoAtivo] = useState<string | null>(null);
   const [comandaAberta, setComandaAberta] = useState<ComandaAbertaInfo | null>(null);
 
-  // Identificador do QR Code da Credencial Digital (aceito no balcão e no leitor 2D)
+  // Identificador do QR Code da Credencial Digital (padrão oficial USR-<id> para leitores 2D e USB HID)
   const getQrCodeValor = () => {
     if (cartaoAtivo) return cartaoAtivo;
-    if (cliente?.cim) return `AGAPE:CLI:${cliente.id}:${cliente.cim}`;
-    if (cliente?.id) return `AGAPE:CLI:${cliente.id}`;
-    return 'AGAPE:CLIENTE:0';
+    if (cliente?.id) return `USR-${cliente.id}`;
+    return 'USR-0';
   };
 
   // Edição de Contato

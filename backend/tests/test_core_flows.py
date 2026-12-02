@@ -15,6 +15,7 @@ from app.services.realtime_bus import RealtimeBus
 from app.services.payment_provider import MockPaymentProvider
 from app.core.security import obter_hash_senha, verificar_senha, criar_token_acesso, decodificar_token_acesso
 from app.core.datetime_utils import utc_now
+from app.core.qr_utils import extrair_referencia_qr_cliente
 from app.api.routers.comanda_router import ClienteCadastroAgapeRequest
 from app.api.routers.checkout_router import IniciarPagamentoRequest
 from pydantic import ValidationError
@@ -102,6 +103,13 @@ class TestCoreFlows(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ValidationError):
             ClienteCadastroAgapeRequest(nome="A", email="x")
+
+    async def test_extrair_referencia_qr_cliente_padrao_e_legado(self):
+        self.assertEqual(extrair_referencia_qr_cliente("USR-14"), (14, None, "14"))
+        self.assertEqual(extrair_referencia_qr_cliente("CMD-104"), (None, 104, "104"))
+        self.assertEqual(extrair_referencia_qr_cliente("AGAPE:CLI:14:272875"), (14, None, "14"))
+        self.assertEqual(extrair_referencia_qr_cliente("TAVERNA:CLI:7"), (7, None, "7"))
+        self.assertEqual(extrair_referencia_qr_cliente("AGAPE:CLIENTE:123456"), (None, None, "123456"))
 
 
 if __name__ == "__main__":
