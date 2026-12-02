@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
-import { Printer, QrCode, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Download, Printer, QrCode, RefreshCw, Sparkles, Tag, X } from 'lucide-react';
 import { api } from '../services/api';
 
 interface CartaoLoteItem {
@@ -25,6 +25,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [carregando, setCarregando] = useState<boolean>(false);
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
   const [loteRecente, setLoteRecente] = useState<CartaoLoteItem[] | null>(null);
+  const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'50x30' | '40x30'>('50x30');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -119,6 +120,79 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
         </head>
         <body>
           <div class="grid">${area.innerHTML}</div>
+          <script>
+            window.onload = function() {
+              setTimeout(function() { window.print(); }, 250);
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const handleExportarCsvNiimbot = () => {
+    if (listaParaExibir.length === 0) return;
+    const linhas = [
+      'codigo,titulo,subtitulo',
+      ...listaParaExibir.map(
+        (c) => `"${c.codigo_identificador}","E-Sigma Taverna","Comanda Reutilizável"`
+      ),
+    ];
+    const blob = new Blob(['\uFEFF' + linhas.join('\r\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `comandas-niimbot-${(prefixo || 'CMD').toLowerCase()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImprimirEtiquetasNiimbot = () => {
+    const area = document.getElementById('lote-qr-print-area');
+    if (!area || listaParaExibir.length === 0) return;
+    const win = window.open('', '_blank', 'width=540,height=600');
+    if (!win) {
+      alert('Permita pop-ups para gerar o PDF de etiquetas Niimbot.');
+      return;
+    }
+    const [largura, altura] = tamanhoEtiqueta === '40x30' ? [40, 30] : [50, 30];
+
+    win.document.write(`
+      <!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8" />
+          <title>Etiquetas NIIMBOT B2 Pro (${tamanhoEtiqueta}mm)</title>
+          <style>
+            @page { size: ${largura}mm ${altura}mm; margin: 1mm; }
+            * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+            html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+            .card {
+              width: ${largura - 2}mm;
+              height: ${altura - 2}mm;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              text-align: center;
+              page-break-after: always;
+              break-after: page;
+              overflow: hidden;
+            }
+            .card:last-child { page-break-after: auto; break-after: auto; }
+            .brand { font-size: 6pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1mm; }
+            .card svg { width: 15mm !important; height: 15mm !important; }
+            .code { font-size: 8.5pt; font-weight: 800; font-family: monospace; margin-top: 1mm; }
+            .hint { display: none; }
+          </style>
+        </head>
+        <body>
+          ${area.innerHTML}
           <script>
             window.onload = function() {
               setTimeout(function() { window.print(); }, 250);
@@ -242,7 +316,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={carregarExistentes}
@@ -254,12 +328,43 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             </button>
             <button
               type="button"
+              onClick={handleExportarCsvNiimbot}
+              disabled={listaParaExibir.length === 0}
+              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 disabled:opacity-40 border border-cyan-400/40 text-cyan-200 text-xs font-bold flex items-center gap-1.5"
+              title="Exportar planilha CSV para importar no app NIIMBOT (Bluetooth/USB)"
+            >
+              <Download size={13} />
+              CSV Niimbot
+            </button>
+            <div className="flex items-center rounded-xl bg-white/5 border border-white/10 overflow-hidden">
+              <select
+                value={tamanhoEtiqueta}
+                onChange={(e) => setTamanhoEtiqueta(e.target.value as '50x30' | '40x30')}
+                className="bg-transparent px-2 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none"
+                title="Tamanho do rolo de etiqueta Niimbot B2 Pro"
+              >
+                <option value="50x30" className="bg-[#0f131c]">50×30mm</option>
+                <option value="40x30" className="bg-[#0f131c]">40×30mm</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleImprimirEtiquetasNiimbot}
+                disabled={listaParaExibir.length === 0}
+                className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center gap-1.5"
+                title="Gerar PDF paginado 1 etiqueta por página para NIIMBOT B2 Pro"
+              >
+                <Tag size={13} />
+                Niimbot PDF
+              </button>
+            </div>
+            <button
+              type="button"
               onClick={handleImprimirFolhaA4}
               disabled={listaParaExibir.length === 0}
               className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center gap-1.5"
             >
               <Printer size={14} />
-              Imprimir Folha A4 ({listaParaExibir.length})
+              Folha A4 ({listaParaExibir.length})
             </button>
           </div>
         </div>
