@@ -1,10 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { QrCode, Wallet, ShieldCheck, ArrowRight, Sparkles, Lock, Layers } from 'lucide-react';
+import { QrCode, Wallet, ShieldCheck, ArrowRight, Sparkles, Lock, Layers, Download } from 'lucide-react';
 import HeroBackground from '../components/HeroBackground';
 import { LogoAnimadaTaverna } from '../components/LogoAnimadaTaverna';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 export const Landing: React.FC = () => {
+  const { isInstalled, isIos, showInstructions, promptInstall } = usePwaInstall();
   return (
     <div className="min-h-screen bg-[#070F1E] text-slate-200 relative overflow-hidden z-10 selection:bg-[#DDB96B]/30 selection:text-[#FDE68A]">
       <HeroBackground />
@@ -68,6 +70,15 @@ export const Landing: React.FC = () => {
           >
             Entrar na Taverna <ArrowRight className="w-5 h-5" />
           </Link>
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={promptInstall}
+              className="w-full sm:w-auto px-8 py-4 text-base btn-masonic-pill btn-pill-dark cursor-pointer"
+            >
+              <Download className="w-5 h-5 text-[#DDB96B]" /> Instalar App no Dispositivo
+            </button>
+          )}
           <a
             href="https://lojas.e-sigma.app"
             className="w-full sm:w-auto px-8 py-4 text-base btn-masonic-pill btn-pill-dark"
@@ -75,6 +86,15 @@ export const Landing: React.FC = () => {
             Portal das Lojas
           </a>
         </div>
+
+        {showInstructions && !isInstalled && (
+          <div className="mt-5 max-w-xl mx-auto p-4 rounded-2xl bg-[#0B1326]/90 border border-[#DDB96B]/40 text-xs text-slate-200 leading-relaxed text-left">
+            <strong className="text-[#FDE68A] block mb-1">Como instalar no seu aparelho:</strong>
+            {isIos
+              ? 'Toque no ícone de Compartilhar (quadrado com seta) no Safari e selecione "Adicionar à Tela de Início".'
+              : 'No menu do navegador (⋮ ou ☰), toque em "Instalar aplicativo" ou "Adicionar à tela inicial". (Requer acesso via HTTPS).'}
+          </div>
+        )}
       </section>
 
       {/* Feature Cards */}

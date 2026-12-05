@@ -157,7 +157,11 @@ export function Comandas() {
       setIsKioskLayout(cfg.profile === 'KIOSK_TABLET' && cfg.isLandscapeTablet);
     };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
 
   // Timer de inatividade no modo Kiosk (90s sem interação retorna ao estado inicial)
@@ -577,8 +581,8 @@ export function Comandas() {
   const saldoCarteiraAtivo = clienteDetalhesAtivo?.carteira?.saldo ?? null;
 
   return (
-    <div className="h-[calc(100vh-3.5rem)] bg-[#090d16] text-slate-100 flex flex-col items-center justify-between px-3 py-3 sm:py-5 overflow-hidden">
-      <div className={`w-full ${isKioskLayout ? 'max-w-5xl' : 'max-w-md'} flex-1 min-h-0 flex flex-col justify-between bg-[#0f131c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl transition-all`}>
+    <div className="h-[calc(100vh-3.5rem)] bg-[#090d16] text-slate-100 flex flex-col items-center justify-between px-2.5 sm:px-4 md:px-6 py-2.5 sm:py-4 overflow-hidden">
+      <div className="w-full 2xl:max-w-[1600px] flex-1 min-h-0 flex flex-col justify-between bg-[#0f131c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl transition-all">
         {/* TOP HEADER PADRÃO STITCH (TELA 1) */}
         <header className="px-4 py-3 bg-[#0a0e17] border-b border-white/10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1283,68 +1287,72 @@ export function Comandas() {
                 ) : produtosFiltradosMenu.length === 0 ? (
                   <div className="py-10 text-center text-xs text-slate-400">Nenhum produto com estoque disponível.</div>
                 ) : (
-                  <div className={isKioskLayout ? 'grid grid-cols-2 lg:grid-cols-3 gap-2.5' : 'space-y-2'}>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
                     {produtosFiltradosMenu.map((prod) => {
-                    const qtd = bandeja[prod.id] || 0;
-                    const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
-                    return (
-                      <div
-                        key={prod.id}
-                        className="p-2.5 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2.5"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <ProdutoGlassThumb
-                            fotoUrl={prod.foto_url}
-                            nome={prod.nome}
-                            categoria={prod.categoria}
-                            subcategoria={prod.subcategoria}
-                            tamanho="sm"
-                            aspectRatio="square"
-                            containerClassName="w-12 h-12 rounded-xl shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <h4 className="text-xs font-bold text-white truncate">{prod.nome}</h4>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[9px] font-bold">
-                                {disp} UN NO BAR
-                              </span>
-                              <span className="text-xs font-black text-emerald-400 tabular-nums">
-                                R$ {prod.preco_venda.toFixed(2).replace('.', ',')}
+                      const qtd = bandeja[prod.id] || 0;
+                      const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
+                      return (
+                        <div
+                          key={prod.id}
+                          className={`p-3 rounded-2xl bg-[#181b25] border transition-all flex flex-col justify-between gap-2.5 ${
+                            qtd > 0 ? 'border-emerald-400/50 bg-emerald-500/[0.06]' : 'border-white/10 hover:border-white/20'
+                          }`}
+                        >
+                          <div className="flex flex-col gap-2 min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <ProdutoGlassThumb
+                                fotoUrl={prod.foto_url}
+                                nome={prod.nome}
+                                categoria={prod.categoria}
+                                subcategoria={prod.subcategoria}
+                                tamanho="sm"
+                                aspectRatio="square"
+                                containerClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-xl shrink-0"
+                              />
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[9px] font-bold shrink-0">
+                                {disp} UN
                               </span>
                             </div>
+                            <div className="min-w-0">
+                              <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug min-h-[2.25rem]">
+                                {prod.nome}
+                              </h4>
+                              <div className="mt-1 text-sm font-black text-emerald-400 tabular-nums">
+                                R$ {prod.preco_venda.toFixed(2).replace('.', ',')}
+                              </div>
+                            </div>
                           </div>
-                        </div>
 
-                        {qtd > 0 ? (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => alterarBandeja(prod.id, -1)}
-                              className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center font-bold"
-                            >
-                              <Minus size={14} />
-                            </button>
-                            <span className="w-5 text-center text-xs font-black text-white tabular-nums">{qtd}</span>
+                          {qtd > 0 ? (
+                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/5">
+                              <button
+                                type="button"
+                                onClick={() => alterarBandeja(prod.id, -1)}
+                                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white flex items-center justify-center font-bold transition"
+                              >
+                                <Minus size={15} />
+                              </button>
+                              <span className="flex-1 text-center text-sm font-black text-white tabular-nums">{qtd}</span>
+                              <button
+                                type="button"
+                                onClick={() => alterarBandeja(prod.id, 1)}
+                                className="w-9 h-9 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] flex items-center justify-center font-bold transition"
+                              >
+                                <Plus size={15} />
+                              </button>
+                            </div>
+                          ) : (
                             <button
                               type="button"
                               onClick={() => alterarBandeja(prod.id, 1)}
-                              className="w-8 h-8 rounded-xl bg-[#10b981] text-[#022c22] flex items-center justify-center font-bold"
+                              className="w-full py-2 rounded-xl bg-[#0a0e17] hover:bg-emerald-500/20 border border-white/15 hover:border-emerald-400/40 text-xs font-bold text-white transition"
                             >
-                              <Plus size={14} />
+                              + Adicionar
                             </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => alterarBandeja(prod.id, 1)}
-                            className="px-3 py-2 rounded-xl bg-[#0a0e17] hover:bg-white/10 border border-white/15 text-xs font-bold text-white shrink-0"
-                          >
-                            + Adicionar
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>

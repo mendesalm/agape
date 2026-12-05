@@ -572,7 +572,7 @@ export const PortalCliente: React.FC = () => {
   }
 
   return (
-    <div className="relative h-[calc(100vh-3.5rem)] flex flex-col p-3 sm:p-4 max-w-lg lg:max-w-2xl mx-auto overflow-hidden animate-fadeIn select-none text-slate-100 font-sans gap-2.5">
+    <div className="relative h-[calc(100vh-3.5rem)] w-full 2xl:max-w-[1600px] flex flex-col p-3 sm:p-4 md:p-6 mx-auto overflow-hidden animate-fadeIn select-none text-slate-100 font-sans gap-2.5">
       {/* Esferas de Iluminação Ambiente */}
       <div className="pointer-events-none absolute -top-14 -left-12 w-64 h-64 rounded-full bg-emerald-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-14 right-0 w-64 h-64 rounded-full bg-cyan-500/10 blur-3xl" />

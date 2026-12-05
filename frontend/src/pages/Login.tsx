@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Building2, Shield, ArrowRight, RotateCcw } from 'lucide-react';
+import { Eye, EyeOff, Building2, Shield, ArrowRight, RotateCcw, Download } from 'lucide-react';
 import axios from 'axios';
 import { api } from '../services/api';
 import HeroBackground from '../components/HeroBackground';
 import { LogoAnimadaTaverna } from '../components/LogoAnimadaTaverna';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 interface AmbitoAcesso {
   tipo: 'LOJA' | 'SISTEMA';
@@ -23,6 +24,7 @@ export const Login: React.FC = () => {
   const [carregando, setCarregando] = useState(false);
   const [ambitosParaEscolha, setAmbitosParaEscolha] = useState<AmbitoAcesso[]>([]);
   const [usuarioAutenticado, setUsuarioAutenticado] = useState<any>(null);
+  const { isInstalled, isIos, showInstructions, promptInstall } = usePwaInstall();
   const navigate = useNavigate();
 
   const salvarSessaoBase = (accessToken: string, usuario: any) => {
@@ -348,16 +350,38 @@ export const Login: React.FC = () => {
               )}
             </button>
 
-            <div className="text-center pt-4 border-t border-white/10 mt-6">
-              <span className="text-slate-400 text-sm">Não tem uma conta? </span>
-              <a
-                href="https://e-sigma.app/register"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#DDB96B] hover:text-[#FDE68A] font-semibold text-sm transition-colors"
-              >
-                Solicitar cadastro
-              </a>
+            <div className="text-center pt-4 border-t border-white/10 mt-6 space-y-3">
+              <div>
+                <span className="text-slate-400 text-sm">Não tem uma conta? </span>
+                <a
+                  href="https://e-sigma.app/register"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#DDB96B] hover:text-[#FDE68A] font-semibold text-sm transition-colors"
+                >
+                  Solicitar cadastro
+                </a>
+              </div>
+
+              {!isInstalled && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={promptInstall}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-[#DDB96B]/30 text-xs font-semibold text-[#FDE68A] transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#DDB96B]" />
+                    Instalar App no Dispositivo
+                  </button>
+                  {showInstructions && (
+                    <p className="mt-2 text-[11px] text-slate-300 bg-[#0A1428]/90 border border-white/10 rounded-xl p-2.5 leading-relaxed">
+                      {isIos
+                        ? 'Toque em Compartilhar no Safari e escolha "Adicionar à Tela de Início".'
+                        : 'Abra o menu do navegador (⋮ ou ☰) e toque em "Instalar aplicativo" ou "Adicionar à tela inicial". (Requer HTTPS).'}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </form>
         )}

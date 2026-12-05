@@ -75,7 +75,7 @@ export const Auditoria: React.FC = () => {
   const countEntradas = transacoes.filter(t => t.tipo.toLowerCase().includes('entrada')).length;
 
   return (
-    <div className="relative min-h-[calc(100vh-3.5rem)] flex flex-col justify-between p-4 sm:p-6 lg:p-8 max-w-lg lg:max-w-4xl mx-auto overflow-hidden animate-fadeIn select-none text-slate-100">
+    <div className="relative min-h-[calc(100vh-3.5rem)] w-full 2xl:max-w-[1600px] flex flex-col justify-between p-4 sm:p-6 lg:p-8 mx-auto overflow-hidden animate-fadeIn select-none text-slate-100">
       
       {/* Esferas de Iluminação Ambiente (Glass Ambient Glow) */}
       <div className="pointer-events-none absolute -top-16 -left-12 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl" />
