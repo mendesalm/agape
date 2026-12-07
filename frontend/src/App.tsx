@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Login } from './pages/Login';
 import { Landing } from './pages/Landing';
 import { Layout } from './components/Layout';
+import { useWakeLock } from './hooks/useWakeLock';
 
 const HubInicialLoja = lazy(() => import('./pages/HubInicialLoja').then((m) => ({ default: m.HubInicialLoja })));
 const PainelGerencia = lazy(() => import('./pages/PainelGerencia').then((m) => ({ default: m.PainelGerencia })));
@@ -36,6 +37,8 @@ const PageLoader = () => (
 );
 
 export default function App() {
+  useWakeLock(true);
+
   return (
     <BrowserRouter>
       <Suspense fallback={<PageLoader />}>

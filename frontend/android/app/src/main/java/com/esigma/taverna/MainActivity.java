@@ -17,13 +17,21 @@ public class MainActivity extends BridgeActivity {
 
         int swDp = getResources().getConfiguration().smallestScreenWidthDp;
         if (swDp >= 600) {
-            // Perfil KIOSK_TABLET: trava em paisagem, mantém tela acesa e ativa modo imersivo
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            // Perfil TABLET: permite rotação livre (retrato/paisagem), mantém tela acesa e ativa modo imersivo
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ativarModoImersivo();
         } else {
             // Perfil STANDALONE_MOBILE: trava em retrato
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            ativarModoImersivo();
         }
     }
 
