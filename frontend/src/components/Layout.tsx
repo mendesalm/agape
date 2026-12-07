@@ -15,7 +15,9 @@ import {
   ArrowLeft,
   ChevronRight,
   User,
-  Package
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 declare const __APP_VERSION__: string;
@@ -26,6 +28,21 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const saved = localStorage.getItem('@Taverna:sidebar_collapsed');
+    if (saved !== null) return saved === 'true';
+    // Em tablets no modo paisagem (1024px–1365px), inicia retraído para otimizar a área útil
+    return window.innerWidth >= 1024 && window.innerWidth < 1366;
+  });
+
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('@Taverna:sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // Recupera perfil e dados da sessão
   const userRaw = localStorage.getItem('bipfy_user') || localStorage.getItem('barix_user');
@@ -111,27 +128,36 @@ export function Layout() {
 
       {/* Sidebar Lateral */}
       <aside className={`
-        fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#0B1326] border-r border-slate-800/90 flex flex-col shadow-2xl lg:shadow-none
-        transition-transform duration-300 ease-in-out
-        ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        fixed lg:static inset-y-0 left-0 z-40 bg-[#0B1326] border-slate-800/90 flex flex-col shadow-2xl lg:shadow-none
+        transition-all duration-300 ease-in-out
+        ${isMobileMenuOpen ? 'translate-x-0 w-64 border-r' : '-translate-x-full lg:translate-x-0'}
+        ${isSidebarCollapsed ? 'lg:w-0 lg:overflow-hidden lg:border-r-0 lg:opacity-0 lg:pointer-events-none' : 'w-64 border-r lg:opacity-100'}
       `}>
         
         {/* Topo do Sidebar: Marca e Perfil do Usuário */}
         <div className="h-20 flex flex-col justify-center border-b border-slate-800/80 shrink-0 mt-16 lg:mt-0 px-5 bg-gradient-to-b from-slate-900/60 to-transparent">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-amber-500/20">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-amber-500/20 shrink-0">
                 <Wine size={20} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="text-base font-black tracking-tight text-white flex items-center gap-1.5">
                   Taverna <span className="text-[10px] font-semibold text-amber-400/90 tracking-widest uppercase">Bar</span>
                 </h1>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[10px] text-slate-400 truncate">
                   {user?.tenant_id ? `Instância #${user.tenant_id}` : 'Ecossistema SaaS'}
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+              title="Retrair menu lateral"
+            >
+              <PanelLeftClose size={18} />
+            </button>
           </div>
           
           {/* Badge de Cargo */}
@@ -375,8 +401,16 @@ export function Layout() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         
         {/* Desktop Topbar com Breadcrumb e Navegação Bidirecional */}
-        <header className="hidden lg:flex h-14 bg-[#0B1326]/70 backdrop-blur-md border-b border-slate-800/80 items-center justify-between px-8 shrink-0 z-10">
+        <header className="hidden lg:flex h-14 bg-[#0B1326]/70 backdrop-blur-md border-b border-slate-800/80 items-center justify-between px-4 xl:px-8 shrink-0 z-10">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="flex items-center justify-center p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-all border border-slate-700/60 cursor-pointer"
+              title={isSidebarCollapsed ? 'Expandir menu lateral' : 'Retrair menu lateral'}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
             {breadcrumb.backTo && (
               <button
                 onClick={() => navigate(breadcrumb.backTo!)}
