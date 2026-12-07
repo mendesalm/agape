@@ -1294,62 +1294,80 @@ export function Comandas() {
                       return (
                         <div
                           key={prod.id}
-                          className={`p-3 rounded-2xl bg-[#181b25] border transition-all flex flex-col justify-between gap-2.5 ${
-                            qtd > 0 ? 'border-emerald-400/50 bg-emerald-500/[0.06]' : 'border-white/10 hover:border-white/20'
+                          className={`rounded-2xl sm:rounded-3xl bg-[#0e1422] border transition-all flex flex-col justify-between overflow-hidden ${
+                            qtd > 0
+                              ? 'border-emerald-400/60 shadow-[0_0_18px_rgba(16,185,129,0.16)]'
+                              : 'border-white/10 hover:border-cyan-400/40'
                           }`}
                         >
-                          <div className="flex flex-col gap-2 min-w-0">
-                            <div className="flex items-start justify-between gap-2">
-                              <ProdutoGlassThumb
-                                fotoUrl={prod.foto_url}
-                                nome={prod.nome}
-                                categoria={prod.categoria}
-                                subcategoria={prod.subcategoria}
-                                tamanho="sm"
-                                aspectRatio="square"
-                                containerClassName="w-12 h-12 sm:w-14 sm:h-14 rounded-xl shrink-0"
-                              />
-                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[9px] font-bold shrink-0">
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => alterarBandeja(prod.id, 1)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                alterarBandeja(prod.id, 1);
+                              }
+                            }}
+                            className="cursor-pointer"
+                            title={`Adicionar ${prod.nome}`}
+                          >
+                            <ProdutoGlassThumb
+                              fotoUrl={prod.foto_url}
+                              nome={prod.nome}
+                              categoria={prod.categoria}
+                              subcategoria={prod.subcategoria}
+                              tamanho="full"
+                              aspectRatio="auto"
+                              containerClassName="w-full h-28 sm:h-36 rounded-none border-0 p-3"
+                            >
+                              <span className="absolute top-2 right-2 z-20 px-2 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/30 text-cyan-300 text-[10px] font-bold backdrop-blur-sm">
                                 {disp} UN
                               </span>
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug min-h-[2.25rem]">
-                                {prod.nome}
-                              </h4>
-                              <div className="mt-1 text-sm font-black text-emerald-400 tabular-nums">
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-[#0e1422] via-[#0e1422]/75 to-transparent z-10" />
+                              <span className="absolute bottom-1.5 right-2.5 z-20 text-base sm:text-lg font-black italic text-emerald-400 tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                                 R$ {prod.preco_venda.toFixed(2).replace('.', ',')}
-                              </div>
-                            </div>
+                              </span>
+                            </ProdutoGlassThumb>
                           </div>
 
-                          {qtd > 0 ? (
-                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/5">
-                              <button
-                                type="button"
-                                onClick={() => alterarBandeja(prod.id, -1)}
-                                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/15 text-white flex items-center justify-center font-bold transition"
-                              >
-                                <Minus size={15} />
-                              </button>
-                              <span className="flex-1 text-center text-sm font-black text-white tabular-nums">{qtd}</span>
+                          <div className="p-2.5 pt-1.5 flex flex-col gap-2">
+                            <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug min-h-[2.25rem] text-center">
+                              {prod.nome}
+                            </h4>
+
+                            {qtd > 0 ? (
+                              <div className="flex items-center justify-between gap-1.5 p-1 rounded-full bg-emerald-500/15 border border-emerald-400/50">
+                                <button
+                                  type="button"
+                                  onClick={() => alterarBandeja(prod.id, -1)}
+                                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold transition cursor-pointer"
+                                >
+                                  <Minus size={14} />
+                                </button>
+                                <span className="flex-1 text-center text-sm font-black text-white tabular-nums">
+                                  {qtd}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => alterarBandeja(prod.id, 1)}
+                                  className="w-8 h-8 rounded-full bg-[#10b981] hover:bg-[#34d399] text-[#022c22] flex items-center justify-center font-bold transition cursor-pointer"
+                                >
+                                  <Plus size={14} />
+                                </button>
+                              </div>
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => alterarBandeja(prod.id, 1)}
-                                className="w-9 h-9 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] flex items-center justify-center font-bold transition"
+                                className="w-full py-2 px-3 rounded-full bg-[#0a0e17] hover:bg-cyan-500/15 border border-cyan-400/40 text-xs font-bold text-white flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-[0.98]"
                               >
-                                <Plus size={15} />
+                                <Plus size={14} className="text-cyan-300" />
+                                <span>Adicionar</span>
                               </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => alterarBandeja(prod.id, 1)}
-                              className="w-full py-2 rounded-xl bg-[#0a0e17] hover:bg-emerald-500/20 border border-white/15 hover:border-emerald-400/40 text-xs font-bold text-white transition"
-                            >
-                              + Adicionar
-                            </button>
-                          )}
+                            )}
+                          </div>
                         </div>
                       );
                     })}
