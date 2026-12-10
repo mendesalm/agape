@@ -678,11 +678,13 @@ export function Comandas() {
         {/* CONTEÚDO PRINCIPAL (POR ABA) */}
         <div className="flex-1 min-h-0 flex flex-col p-3.5 gap-3 overflow-y-auto">
           {/* ============================================================== */}
-          {/* ABA 1: COMANDA (TELAS 1, 1B, 1C, 1D)                          */}
+          {/* ABA 1: COMANDA (TELAS 1, 1B, 1C, 1D) — 2 COLUNAS NO TABLET     */}
           {/* ============================================================== */}
           {abaAtiva === 'comanda' && (
-            <>
-              {/* CARD DE ESTADO DA COMANDA */}
+            <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
+              {/* COLUNA ESQUERDA: LEITOR QR/BARCODE, CPF/CIM E CADASTRO */}
+              <div className="w-full lg:w-[400px] xl:w-[430px] shrink-0 flex flex-col gap-2.5 min-h-0 overflow-y-auto pr-0.5">
+                {/* CARD DE ESTADO DA COMANDA */}
               <div className="p-3 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1228,7 +1230,102 @@ export function Comandas() {
                   )}
                 </>
               )}
-            </>
+              </div>
+
+              {/* COLUNA DIREITA (TABLET PAISAGEM / DESKTOP): COMANDAS ABERTAS + BANDEJA */}
+              <aside className="hidden lg:flex flex-1 min-w-0 flex-col bg-[#0a0e17] border border-white/10 rounded-2xl p-4 gap-3 min-h-0">
+                {totalItensBandeja > 0 && (
+                  <div className="shrink-0 p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/40 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                        <ShoppingBag size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white">
+                          Bandeja: {totalItensBandeja} {totalItensBandeja === 1 ? 'item' : 'itens'} • R$ {totalValorBandeja.toFixed(2).replace('.', ',')}
+                        </div>
+                        <div className="text-[10px] text-emerald-300 truncate">
+                          {comandaBalcaoAtiva
+                            ? `Pronto para lançar na comanda #${comandaBalcaoAtiva.id}`
+                            : 'Identifique o cliente à esquerda para lançar'}
+                        </div>
+                      </div>
+                    </div>
+                    {comandaBalcaoAtiva && (
+                      <button
+                        type="button"
+                        disabled={enviandoBandeja}
+                        onClick={lancarBandejaNaComanda}
+                        className="px-3.5 py-2 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {enviandoBandeja ? 'Lançando...' : 'Lançar Agora →'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="shrink-0 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-200">
+                      Comandas Abertas no Salão ({comandasAbertas.length})
+                    </h3>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    Toque para selecionar ou bipe o cartão à esquerda
+                  </span>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                  {comandasAbertas.length === 0 ? (
+                    <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-white/10 text-slate-500 gap-2">
+                      <QrCode size={28} className="text-slate-600" />
+                      <p className="text-xs font-semibold">Nenhuma comanda aberta no momento.</p>
+                      <p className="text-[11px] text-slate-500">
+                        Leia um QR Code ou informe o CPF/CIM à esquerda para abrir um atendimento.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+                      {comandasAbertas.map((c) => {
+                        const selecionada = comandaBalcaoAtiva?.id === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={async () => {
+                              setComandaBalcaoAtiva(c);
+                              setRetiranteSelecionado(null);
+                              await carregarDetalhesClienteAtivo(c.cliente_id);
+                            }}
+                            className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
+                              selecionada
+                                ? 'bg-emerald-500/15 border-emerald-400/60 shadow-[0_0_16px_rgba(16,185,129,0.16)]'
+                                : 'bg-[#181b25] border-white/10 hover:border-emerald-400/40'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">
+                                {c.nome_cliente || `Comanda #${c.id}`}
+                              </div>
+                              <div className="text-[10px] text-slate-400 font-mono truncate">
+                                #{c.id} • {c.identificador_cartao || 'Sem cartão'} • {c.itens.reduce((acc, it) => acc + it.quantidade, 0)} un
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-xs font-black text-emerald-400 tabular-nums">
+                                R$ {(c.total || 0).toFixed(2).replace('.', ',')}
+                              </span>
+                              <ArrowRight size={14} className="text-slate-400" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </aside>
+            </div>
           )}
 
           {/* ============================================================== */}
