@@ -208,7 +208,7 @@ export function Comandas() {
           alterarBandeja(res.data.id, 1);
           setSucessoFeedback(`+1 ${res.data.nome} adicionado à bandeja!`);
           setTimeout(() => setSucessoFeedback(null), 2500);
-          if (abaAtiva === 'comanda' && !comandaBalcaoAtiva) {
+          if (abaAtiva === 'comanda') {
             setAbaAtiva('cardapio');
           }
         }
