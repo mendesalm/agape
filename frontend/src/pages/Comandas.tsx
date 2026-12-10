@@ -1236,8 +1236,8 @@ export function Comandas() {
           {/* ============================================================== */}
           {abaAtiva === 'cardapio' && (
             <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
-              {/* COLUNA ESQUERDA: BUSCA + GRID + ABAS VERTICAIS */}
-              <div className="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
+              {/* COLUNA DIREITA: BUSCA + GRID + ABAS VERTICAIS NA BORDA EXTERNA */}
+              <div className="flex-1 lg:order-2 flex flex-col gap-2 min-w-0 min-h-0">
                 {/* RESUMO COMANDA ATIVA (OCULTO NO SPLIT-SCREEN PAISAGEM) */}
                 <div className="shrink-0 lg:hidden p-2.5 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -1508,8 +1508,8 @@ export function Comandas() {
                 )}
               </div>
 
-              {/* COLUNA DIREITA (SPLIT-SCREEN TABLET PAISAGEM / DESKTOP): BANDEJA & COMANDA FIXA */}
-              <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col bg-[#0a0e17] border border-white/10 rounded-2xl p-3.5 gap-3 min-h-0">
+              {/* COLUNA ESQUERDA (SPLIT-SCREEN TABLET PAISAGEM / DESKTOP): BANDEJA & COMANDA FIXA */}
+              <aside className="hidden lg:flex lg:order-1 w-80 xl:w-96 shrink-0 flex-col bg-[#0a0e17] border border-white/10 rounded-2xl p-3.5 gap-3 min-h-0">
                 <div className="shrink-0 p-3 rounded-xl bg-[#181b25] border border-white/10 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-black text-white truncate">
