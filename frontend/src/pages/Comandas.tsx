@@ -580,11 +580,27 @@ export function Comandas() {
   const totalAcumuladoAtiva = comandaBalcaoAtiva?.total || 0;
   const saldoCarteiraAtivo = clienteDetalhesAtivo?.carteira?.saldo ?? null;
 
+  const categoriasMenu = [
+    { id: 'todos', label: `Todos (${produtosDisponiveis.length})` },
+    {
+      id: 'alcoolicas',
+      label: `Alcoólicas (${produtosDisponiveis.filter((p) => (p.categoria || '').toLowerCase() === 'bebidas' && (p.subcategoria || '').toLowerCase() === 'alcoolicas').length})`,
+    },
+    {
+      id: 'nao_alcoolicas',
+      label: `Não Alcoólicas (${produtosDisponiveis.filter((p) => (p.categoria || '').toLowerCase() === 'bebidas' && (p.subcategoria || '').toLowerCase() !== 'alcoolicas').length})`,
+    },
+    {
+      id: 'alimentos',
+      label: `Alimentos (${produtosDisponiveis.filter((p) => (p.categoria || '').toLowerCase() === 'alimentos').length})`,
+    },
+  ];
+
   return (
-    <div className="h-[calc(100vh-3.5rem)] bg-[#090d16] text-slate-100 flex flex-col items-center justify-between px-2.5 sm:px-4 md:px-6 py-2.5 sm:py-4 overflow-hidden">
+    <div className="h-[calc(100vh-3.5rem)] bg-[#090d16] text-slate-100 flex flex-col items-center justify-between px-2 sm:px-3 md:px-4 py-1.5 sm:py-2.5 overflow-hidden">
       <div className="w-full 2xl:max-w-[1600px] flex-1 min-h-0 flex flex-col justify-between bg-[#0f131c] border border-white/10 rounded-3xl overflow-hidden shadow-2xl transition-all">
         {/* TOP HEADER PADRÃO STITCH (TELA 1) */}
-        <header className="px-4 py-3 bg-[#0a0e17] border-b border-white/10 flex items-center justify-between gap-2">
+        <header className="px-3 sm:px-4 py-2 sm:py-2.5 bg-[#0a0e17] border-b border-white/10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0">
               <QrCode size={18} />
@@ -1193,254 +1209,413 @@ export function Comandas() {
           )}
 
           {/* ============================================================== */}
-          {/* ABA 2: CARDÁPIO (TELA 2)                                       */}
+          {/* ABA 2: CARDÁPIO (TELA 2) — SPLIT-SCREEN NO TABLET PAISAGEM     */}
           {/* ============================================================== */}
           {abaAtiva === 'cardapio' && (
-            <div className="flex-1 flex flex-col gap-2.5 min-h-0">
-              {/* RESUMO COMANDA ATIVA */}
-              <div className="shrink-0 p-3 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
+            <div className="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
+              {/* COLUNA ESQUERDA: BUSCA + GRID + ABAS VERTICAIS */}
+              <div className="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
+                {/* RESUMO COMANDA ATIVA (OCULTO NO SPLIT-SCREEN PAISAGEM) */}
+                <div className="shrink-0 lg:hidden p-2.5 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-white truncate">
+                        {comandaBalcaoAtiva ? `#${comandaBalcaoAtiva.id} • ${comandaBalcaoAtiva.nome_cliente}` : 'Bandeja Livre • Monte o pedido'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-cyan-300 truncate">
+                      {retiranteSelecionado
+                        ? `Retirando: ${retiranteSelecionado.nome} (${retiranteSelecionado.parentesco})`
+                        : comandaBalcaoAtiva
+                        ? 'Retirando: Titular'
+                        : 'Passe os produtos e identifique o cliente ao finalizar'}
+                    </div>
+                  </div>
+                  {comandaBalcaoAtiva ? (
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] text-slate-400">Acumulado: <strong className="text-white">R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')}</strong></div>
+                      {saldoCarteiraAtivo !== null && (
+                        <div className="text-[10px] text-emerald-400 font-bold">Saldo: R$ {Number(saldoCarteiraAtivo).toFixed(2).replace('.', ',')}</div>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAbaAtiva('comanda')}
+                      className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-[10px] font-bold transition"
+                    >
+                      Identificar →
+                    </button>
+                  )}
+                </div>
+
+                {/* BUSCA + BOTÃO LIMPAR + SCANNER */}
+                <div className="shrink-0 flex items-stretch gap-2">
+                  <div className="relative flex-1">
+                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={buscaMenuProduto}
+                      onChange={(e) => setBuscaMenuProduto(e.target.value)}
+                      placeholder="Buscar produto ou código EAN..."
+                      className="w-full h-11 pl-10 pr-9 rounded-2xl bg-[#181b25] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/50"
+                    />
+                    {buscaMenuProduto && (
+                      <button
+                        type="button"
+                        onClick={() => setBuscaMenuProduto('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+                        title="Limpar busca"
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCameraContexto('produto');
+                      setIsCameraAberta(true);
+                    }}
+                    className="h-11 px-4 rounded-2xl bg-[#10b981] hover:bg-[#34d399] active:scale-[0.98] text-[#022c22] font-black text-xs flex items-center justify-center gap-2 shrink-0 shadow-[0_0_16px_rgba(16,185,129,0.28)] transition"
+                    title="Ler código de barras do produto"
+                  >
+                    <ScanBarcode size={20} />
+                    <span>Bipar</span>
+                  </button>
+                </div>
+
+                {/* CARROSSEL HORIZONTAL DE CATEGORIAS (CELULAR) */}
+                <div className="shrink-0 flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                  {categoriasMenu.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoriaFiltroMenu(cat.id)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition ${
+                        categoriaFiltroMenu === cat.id
+                          ? 'bg-[#10b981] text-[#022c22]'
+                          : 'bg-[#181b25] border border-white/10 text-slate-300'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* ÁREA PRINCIPAL: GRID DE PRODUTOS + ABAS LATERAIS VERTICAIS (TABLET/DESKTOP) */}
+                <div className="flex-1 min-h-0 flex gap-2.5">
+                  <div className="flex-1 min-w-0 overflow-y-auto space-y-2 pr-1">
+                    {loading ? (
+                      <div className="py-10 text-center text-xs text-slate-400">Carregando cardápio...</div>
+                    ) : produtosFiltradosMenu.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-400">Nenhum produto com estoque disponível.</div>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
+                        {produtosFiltradosMenu.map((prod) => {
+                          const qtd = bandeja[prod.id] || 0;
+                          const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
+                          const semMaisEstoque = qtd >= disp;
+                          const estoqueBaixo = disp <= 3;
+                          return (
+                            <div
+                              key={prod.id}
+                              className={`rounded-2xl sm:rounded-3xl bg-[#0e1422] border transition-all flex flex-col justify-between overflow-hidden ${
+                                qtd > 0
+                                  ? 'border-emerald-400/60 shadow-[0_0_18px_rgba(16,185,129,0.16)]'
+                                  : 'border-white/10 hover:border-cyan-400/40'
+                              }`}
+                            >
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => {
+                                  if (!semMaisEstoque) alterarBandeja(prod.id, 1);
+                                }}
+                                onKeyDown={(e) => {
+                                  if ((e.key === 'Enter' || e.key === ' ') && !semMaisEstoque) {
+                                    e.preventDefault();
+                                    alterarBandeja(prod.id, 1);
+                                  }
+                                }}
+                                className={semMaisEstoque ? 'cursor-not-allowed' : 'cursor-pointer'}
+                                title={semMaisEstoque ? 'Limite de estoque atingido' : `Adicionar ${prod.nome}`}
+                              >
+                                <ProdutoGlassThumb
+                                  fotoUrl={prod.foto_url}
+                                  nome={prod.nome}
+                                  categoria={prod.categoria}
+                                  subcategoria={prod.subcategoria}
+                                  tamanho="full"
+                                  aspectRatio="auto"
+                                  containerClassName="w-full h-28 sm:h-32 xl:h-36 rounded-none border-0 p-3"
+                                >
+                                  {qtd > 0 && (
+                                    <span className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-full bg-emerald-500 text-[#022c22] text-[10px] font-black shadow-lg">
+                                      {qtd}x
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`absolute top-2 right-2 z-20 px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-sm border ${
+                                      estoqueBaixo
+                                        ? 'bg-amber-950/85 border-amber-400/50 text-amber-300'
+                                        : 'bg-cyan-950/85 border-cyan-400/30 text-cyan-300'
+                                    }`}
+                                  >
+                                    {disp} UN
+                                  </span>
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-[#0e1422] via-[#0e1422]/75 to-transparent z-10" />
+                                  <span className="absolute bottom-1.5 right-2.5 z-20 text-base sm:text-lg font-black italic text-emerald-400 tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+                                    R$ {prod.preco_venda.toFixed(2).replace('.', ',')}
+                                  </span>
+                                </ProdutoGlassThumb>
+                              </div>
+
+                              <div className="p-2.5 pt-1.5 flex flex-col gap-2">
+                                <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug min-h-[2.25rem] text-center">
+                                  {prod.nome}
+                                </h4>
+
+                                {qtd > 0 ? (
+                                  <div className="flex items-center justify-between gap-1.5 p-1 rounded-full bg-emerald-500/15 border border-emerald-400/50">
+                                    <button
+                                      type="button"
+                                      onClick={() => alterarBandeja(prod.id, -1)}
+                                      className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold transition cursor-pointer"
+                                    >
+                                      <Minus size={14} />
+                                    </button>
+                                    <span className="flex-1 text-center text-sm font-black text-white tabular-nums">
+                                      {qtd}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={semMaisEstoque}
+                                      onClick={() => alterarBandeja(prod.id, 1)}
+                                      className={`w-8 h-8 rounded-full bg-[#10b981] text-[#022c22] flex items-center justify-center font-bold transition ${
+                                        semMaisEstoque ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[#34d399] cursor-pointer'
+                                      }`}
+                                      title={semMaisEstoque ? 'Estoque máximo atingido' : 'Adicionar mais 1'}
+                                    >
+                                      <Plus size={14} />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={semMaisEstoque}
+                                    onClick={() => alterarBandeja(prod.id, 1)}
+                                    className={`w-full py-2 px-3 rounded-full bg-[#0a0e17] border border-cyan-400/40 text-xs font-bold text-white flex items-center justify-center gap-1.5 transition ${
+                                      semMaisEstoque
+                                        ? 'opacity-40 cursor-not-allowed'
+                                        : 'hover:bg-cyan-500/15 cursor-pointer active:scale-[0.98]'
+                                    }`}
+                                  >
+                                    <Plus size={14} className="text-cyan-300" />
+                                    <span>Adicionar</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ABAS LATERAIS VERTICAIS DE CATEGORIA (ESTILO FICHÁRIO PARA TABLET/DESKTOP) */}
+                  <aside className="hidden md:flex flex-col gap-2 w-12 lg:w-14 shrink-0 py-0.5">
+                    {categoriasMenu.map((cat) => {
+                      const ativa = categoriaFiltroMenu === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setCategoriaFiltroMenu(cat.id)}
+                          style={{ writingMode: 'vertical-rl' }}
+                          className={`flex-1 min-h-[76px] max-h-[150px] px-1.5 py-3 rounded-r-2xl rounded-l-md border text-[11px] font-extrabold tracking-wide flex items-center justify-center transition-all cursor-pointer select-none ${
+                            ativa
+                              ? 'bg-[#10b981] text-[#022c22] border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.35)] -ml-1'
+                              : 'bg-[#181b25] border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
+                          }`}
+                          title={cat.label}
+                        >
+                          <span className="rotate-180 whitespace-nowrap">{cat.label}</span>
+                        </button>
+                      );
+                    })}
+                  </aside>
+                </div>
+
+                {/* BANDEJA COMPACTA NO RODAPÉ (APENAS MOBILE / RETRATO) */}
+                {totalItensBandeja > 0 && (
+                  <div className="shrink-0 lg:hidden p-2.5 rounded-2xl bg-[#181b25] border border-emerald-400/35 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <ShoppingBag size={16} />
+                      </div>
+                      <div>
+                        <div className="text-xs font-bold text-white">Bandeja: {totalItensBandeja} itens</div>
+                        <div className="text-[10px] text-slate-400">
+                          {comandaBalcaoAtiva ? 'Prontos para lançar' : `R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} • Aguardando cliente`}
+                        </div>
+                      </div>
+                    </div>
+                    {comandaBalcaoAtiva ? (
+                      <button
+                        type="button"
+                        disabled={enviandoBandeja}
+                        onClick={lancarBandejaNaComanda}
+                        className="px-4 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition disabled:opacity-50"
+                      >
+                        {enviandoBandeja
+                          ? 'Lançando...'
+                          : `Lançar ${totalItensBandeja} • R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} →`}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAbaAtiva('comanda')}
+                        className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090d16] font-black text-xs transition"
+                      >
+                        Identificar Cliente & Lançar →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* COLUNA DIREITA (SPLIT-SCREEN TABLET PAISAGEM / DESKTOP): BANDEJA & COMANDA FIXA */}
+              <aside className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col bg-[#0a0e17] border border-white/10 rounded-2xl p-3.5 gap-3 min-h-0">
+                <div className="shrink-0 p-3 rounded-xl bg-[#181b25] border border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-black text-white truncate">
-                      {comandaBalcaoAtiva ? `#${comandaBalcaoAtiva.id} • ${comandaBalcaoAtiva.nome_cliente}` : 'Bandeja Livre • Monte o pedido'}
+                      {comandaBalcaoAtiva ? `#${comandaBalcaoAtiva.id} • ${comandaBalcaoAtiva.nome_cliente}` : 'Bandeja Livre'}
                     </span>
+                    {!comandaBalcaoAtiva && (
+                      <button
+                        type="button"
+                        onClick={() => setAbaAtiva('comanda')}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-[10px] font-bold transition shrink-0 cursor-pointer"
+                      >
+                        Identificar →
+                      </button>
+                    )}
                   </div>
                   <div className="text-[10px] text-cyan-300 truncate">
                     {retiranteSelecionado
                       ? `Retirando: ${retiranteSelecionado.nome} (${retiranteSelecionado.parentesco})`
                       : comandaBalcaoAtiva
                       ? 'Retirando: Titular'
-                      : 'Passe os produtos e identifique o cliente ao finalizar'}
+                      : 'Selecione produtos e identifique o cliente'}
                   </div>
+                  {comandaBalcaoAtiva && (
+                    <div className="flex items-center justify-between pt-1.5 border-t border-white/10 text-[11px]">
+                      <span className="text-slate-400">
+                        Comanda: <strong className="text-white">R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')}</strong>
+                      </span>
+                      {saldoCarteiraAtivo !== null && (
+                        <span className="text-emerald-400 font-bold">
+                          Saldo: R$ {Number(saldoCarteiraAtivo).toFixed(2).replace('.', ',')}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {comandaBalcaoAtiva ? (
-                  <div className="text-right shrink-0">
-                    <div className="text-[10px] text-slate-400">Acumulado: <strong className="text-white">R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')}</strong></div>
-                    {saldoCarteiraAtivo !== null && (
-                      <div className="text-[10px] text-emerald-400 font-bold">Saldo: R$ {Number(saldoCarteiraAtivo).toFixed(2).replace('.', ',')}</div>
-                    )}
+
+                {/* LISTA DE ITENS NA BANDEJA */}
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                    <span>Bandeja Atual</span>
+                    <span>{totalItensBandeja} {totalItensBandeja === 1 ? 'item' : 'itens'}</span>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setAbaAtiva('comanda')}
-                    className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-[10px] font-bold transition"
-                  >
-                    Identificar →
-                  </button>
-                )}
-              </div>
-
-              {/* BUSCA + SCANNER */}
-              <div className="shrink-0 flex items-stretch gap-2">
-                <div className="relative flex-1">
-                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={buscaMenuProduto}
-                    onChange={(e) => setBuscaMenuProduto(e.target.value)}
-                    placeholder="Buscar produto ou código EAN..."
-                    className="w-full h-12 pl-10 pr-3 rounded-2xl bg-[#181b25] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/50"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCameraContexto('produto');
-                    setIsCameraAberta(true);
-                  }}
-                  className="h-12 px-4 rounded-2xl bg-[#10b981] hover:bg-[#34d399] active:scale-[0.98] text-[#022c22] font-black text-xs flex items-center justify-center gap-2 shrink-0 shadow-[0_0_16px_rgba(16,185,129,0.28)] transition"
-                  title="Ler código de barras do produto"
-                >
-                  <ScanBarcode size={20} />
-                  <span>Bipar</span>
-                </button>
-              </div>
-
-              {/* CARROSSEL HORIZONTAL DE CATEGORIAS (CELULAR) */}
-              <div className="shrink-0 flex md:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                {[
-                  { id: 'todos', label: `Todos (${produtosDisponiveis.length})` },
-                  { id: 'alcoolicas', label: 'Alcoólicas' },
-                  { id: 'nao_alcoolicas', label: 'Não Alcoólicas' },
-                  { id: 'alimentos', label: 'Alimentos' },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoriaFiltroMenu(cat.id)}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition ${
-                      categoriaFiltroMenu === cat.id
-                        ? 'bg-[#10b981] text-[#022c22]'
-                        : 'bg-[#181b25] border border-white/10 text-slate-300'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* ÁREA PRINCIPAL: GRID DE PRODUTOS + ABAS LATERAIS VERTICAIS (TABLET/DESKTOP) */}
-              <div className="flex-1 min-h-0 flex gap-2.5">
-                <div className="flex-1 min-w-0 overflow-y-auto space-y-2 pr-1">
-                  {loading ? (
-                    <div className="py-10 text-center text-xs text-slate-400">Carregando cardápio...</div>
-                  ) : produtosFiltradosMenu.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-400">Nenhum produto com estoque disponível.</div>
+                  {totalItensBandeja === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
+                      Toque nos produtos ao lado para adicionar à bandeja.
+                    </div>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
-                      {produtosFiltradosMenu.map((prod) => {
-                        const qtd = bandeja[prod.id] || 0;
-                        const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
-                        return (
-                          <div
-                            key={prod.id}
-                            className={`rounded-2xl sm:rounded-3xl bg-[#0e1422] border transition-all flex flex-col justify-between overflow-hidden ${
-                              qtd > 0
-                                ? 'border-emerald-400/60 shadow-[0_0_18px_rgba(16,185,129,0.16)]'
-                                : 'border-white/10 hover:border-cyan-400/40'
-                            }`}
-                          >
-                            <div
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => alterarBandeja(prod.id, 1)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  alterarBandeja(prod.id, 1);
-                                }
-                              }}
-                              className="cursor-pointer"
-                              title={`Adicionar ${prod.nome}`}
-                            >
-                              <ProdutoGlassThumb
-                                fotoUrl={prod.foto_url}
-                                nome={prod.nome}
-                                categoria={prod.categoria}
-                                subcategoria={prod.subcategoria}
-                                tamanho="full"
-                                aspectRatio="auto"
-                                containerClassName="w-full h-28 sm:h-36 rounded-none border-0 p-3"
-                              >
-                                <span className="absolute top-2 right-2 z-20 px-2 py-0.5 rounded-full bg-cyan-950/85 border border-cyan-400/30 text-cyan-300 text-[10px] font-bold backdrop-blur-sm">
-                                  {disp} UN
-                                </span>
-                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-[#0e1422] via-[#0e1422]/75 to-transparent z-10" />
-                                <span className="absolute bottom-1.5 right-2.5 z-20 text-base sm:text-lg font-black italic text-emerald-400 tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-                                  R$ {prod.preco_venda.toFixed(2).replace('.', ',')}
-                                </span>
-                              </ProdutoGlassThumb>
-                            </div>
-
-                            <div className="p-2.5 pt-1.5 flex flex-col gap-2">
-                              <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 leading-snug min-h-[2.25rem] text-center">
-                                {prod.nome}
-                              </h4>
-
-                              {qtd > 0 ? (
-                                <div className="flex items-center justify-between gap-1.5 p-1 rounded-full bg-emerald-500/15 border border-emerald-400/50">
-                                  <button
-                                    type="button"
-                                    onClick={() => alterarBandeja(prod.id, -1)}
-                                    className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold transition cursor-pointer"
-                                  >
-                                    <Minus size={14} />
-                                  </button>
-                                  <span className="flex-1 text-center text-sm font-black text-white tabular-nums">
-                                    {qtd}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => alterarBandeja(prod.id, 1)}
-                                    className="w-8 h-8 rounded-full bg-[#10b981] hover:bg-[#34d399] text-[#022c22] flex items-center justify-center font-bold transition cursor-pointer"
-                                  >
-                                    <Plus size={14} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => alterarBandeja(prod.id, 1)}
-                                  className="w-full py-2 px-3 rounded-full bg-[#0a0e17] hover:bg-cyan-500/15 border border-cyan-400/40 text-xs font-bold text-white flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-[0.98]"
-                                >
-                                  <Plus size={14} className="text-cyan-300" />
-                                  <span>Adicionar</span>
-                                </button>
-                              )}
+                    Object.entries(bandeja).map(([prodIdStr, qtd]) => {
+                      const prod = getProduto(Number(prodIdStr));
+                      if (!prod) return null;
+                      const disp = prod.quantidade_gondola ?? prod.quantidade_estoque;
+                      return (
+                        <div
+                          key={prod.id}
+                          className="p-2.5 rounded-xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-white truncate">{prod.nome}</div>
+                            <div className="text-[10px] text-emerald-400 font-bold tabular-nums">
+                              R$ {(prod.preco_venda * qtd).toFixed(2).replace('.', ',')}
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => alterarBandeja(prod.id, -1)}
+                              className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span className="w-5 text-center text-xs font-black text-white tabular-nums">{qtd}</span>
+                            <button
+                              type="button"
+                              disabled={qtd >= disp}
+                              onClick={() => alterarBandeja(prod.id, 1)}
+                              className={`w-7 h-7 rounded-lg bg-[#10b981] text-[#022c22] flex items-center justify-center ${
+                                qtd >= disp ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[#34d399] cursor-pointer'
+                              }`}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
-                {/* ABAS LATERAIS VERTICAIS DE CATEGORIA (ESTILO FICHÁRIO PARA TABLET/DESKTOP) */}
-                <aside className="hidden md:flex flex-col gap-2 w-12 lg:w-14 shrink-0 py-0.5">
-                  {[
-                    { id: 'todos', label: `Todos (${produtosDisponiveis.length})` },
-                    { id: 'alcoolicas', label: 'Alcoólicas' },
-                    { id: 'nao_alcoolicas', label: 'Não Alcoólicas' },
-                    { id: 'alimentos', label: 'Alimentos' },
-                  ].map((cat) => {
-                    const ativa = categoriaFiltroMenu === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setCategoriaFiltroMenu(cat.id)}
-                        style={{ writingMode: 'vertical-rl' }}
-                        className={`flex-1 min-h-[76px] max-h-[150px] px-1.5 py-3 rounded-r-2xl rounded-l-md border text-[11px] font-extrabold tracking-wide flex items-center justify-center transition-all cursor-pointer select-none ${
-                          ativa
-                            ? 'bg-[#10b981] text-[#022c22] border-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.35)] -ml-1'
-                            : 'bg-[#181b25] border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
-                        }`}
-                        title={cat.label}
-                      >
-                        <span className="rotate-180 whitespace-nowrap">{cat.label}</span>
-                      </button>
-                    );
-                  })}
-                </aside>
-              </div>
-
-              {/* BANDEJA COMPACTA NO RODAPÉ */}
-              {totalItensBandeja > 0 && (
-                <div className="shrink-0 p-2.5 rounded-2xl bg-[#181b25] border border-emerald-400/35 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                      <ShoppingBag size={16} />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-white">Bandeja: {totalItensBandeja} itens</div>
-                      <div className="text-[10px] text-slate-400">
-                        {comandaBalcaoAtiva ? 'Prontos para lançar' : `R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} • Aguardando cliente`}
-                      </div>
-                    </div>
+                {/* AÇÕES FIXAS DO PAINEL */}
+                <div className="shrink-0 pt-2 border-t border-white/10 space-y-2">
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-slate-400 font-semibold">Subtotal Bandeja</span>
+                    <span className="text-base font-black text-emerald-400 tabular-nums">
+                      R$ {totalValorBandeja.toFixed(2).replace('.', ',')}
+                    </span>
                   </div>
-                  {comandaBalcaoAtiva ? (
+
+                  {totalItensBandeja > 0 && (
+                    comandaBalcaoAtiva ? (
+                      <button
+                        type="button"
+                        disabled={enviandoBandeja}
+                        onClick={lancarBandejaNaComanda}
+                        className="w-full py-3 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition disabled:opacity-50 cursor-pointer"
+                      >
+                        {enviandoBandeja ? 'Lançando...' : `Lançar ${totalItensBandeja} itens na Comanda →`}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAbaAtiva('comanda')}
+                        className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090d16] font-black text-xs transition cursor-pointer"
+                      >
+                        Identificar Cliente & Lançar →
+                      </button>
+                    )
+                  )}
+
+                  {comandaBalcaoAtiva && (
                     <button
                       type="button"
-                      disabled={enviandoBandeja}
-                      onClick={lancarBandejaNaComanda}
-                      className="px-4 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs transition disabled:opacity-50"
+                      onClick={() => setAbaAtiva('fechamento')}
+                      className="w-full py-2.5 rounded-xl bg-[#181b25] hover:bg-white/10 border border-white/15 text-xs font-bold text-white transition cursor-pointer"
                     >
-                      {enviandoBandeja
-                        ? 'Lançando...'
-                        : `Lançar ${totalItensBandeja} • R$ ${totalValorBandeja.toFixed(2).replace('.', ',')} →`}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setAbaAtiva('comanda')}
-                      className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090d16] font-black text-xs transition"
-                    >
-                      Identificar Cliente & Lançar →
+                      Ir para Fechamento (R$ {totalAcumuladoAtiva.toFixed(2).replace('.', ',')})
                     </button>
                   )}
                 </div>
-              )}
+              </aside>
             </div>
           )}
 
