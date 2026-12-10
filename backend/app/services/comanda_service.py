@@ -263,14 +263,20 @@ class ComandaService:
         logger.info(f"{dados.quantidade}x {produto.nome} adicionado à comanda #{comanda_id} (Operador #{operador_id}).")
         return await self.obter_comanda(comanda_id)
 
-    async def remover_item(self, comanda_id: int, item_id: int, operador_id: Optional[int] = None):
+    async def remover_item(
+        self,
+        comanda_id: int,
+        item_id: int,
+        operador_id: Optional[int] = None,
+        quantidade: Optional[int] = None
+    ):
         """
-        Remove um item adicionado por engano a uma comanda aberta, estornando
-        o estoque para a gôndola e recalculando o total da comanda.
+        Remove ou devolve parcialmente um item não consumido de uma comanda aberta,
+        estornando a quantidade para a gôndola e recalculando o total da comanda.
         """
         comanda = await self.obter_comanda(comanda_id)
         if comanda.status != StatusComanda.ABERTA:
-            raise RegraNegocioException(f"Não é possível remover itens. A comanda está {comanda.status.value}.")
+            raise RegraNegocioException(f"Não é possível devolver itens. A comanda está {comanda.status.value}.")
 
         res_item = await self.db.execute(
             select(ItemComanda).where(
@@ -282,7 +288,14 @@ class ComandaService:
         if not item:
             raise NaoEncontradoException(f"Item #{item_id} na comanda #{comanda_id}")
 
-        # Estorna o estoque para a gôndola do primeiro lote ativo
+        if quantidade is not None and quantidade > item.quantidade:
+            raise RegraNegocioException(
+                f"Quantidade para devolução ({quantidade}) excede a quantidade lançada ({item.quantidade})."
+            )
+
+        qtd_estornar = item.quantidade if (quantidade is None or quantidade >= item.quantidade) else quantidade
+
+        # Estorna o estoque para a gôndola do primeiro lote ativo (ou mais recente caso inativado ao zerar)
         from app.models.estoque import LoteEstoque
         res_lote = await self.db.execute(
             select(LoteEstoque).where(
@@ -291,15 +304,29 @@ class ComandaService:
             ).order_by(LoteEstoque.data_validade.asc())
         )
         lote = res_lote.scalars().first()
+        if not lote:
+            res_lote_any = await self.db.execute(
+                select(LoteEstoque).where(
+                    LoteEstoque.produto_id == item.produto_id
+                ).order_by(LoteEstoque.data_validade.desc())
+            )
+            lote = res_lote_any.scalars().first()
         if lote:
-            lote.quantidade_gondola += item.quantidade
+            lote.quantidade_gondola += qtd_estornar
+            lote.ativo = True
             self.db.add(lote)
 
-        # Remove o item
-        await self.db.delete(item)
+        if qtd_estornar < item.quantidade:
+            item.quantidade -= qtd_estornar
+            self.db.add(item)
+        else:
+            await self.db.delete(item)
+
         await self.db.commit()
 
-        logger.info(f"Item #{item_id} estornado da comanda #{comanda_id} (Operador #{operador_id}).")
+        logger.info(
+            f"Devolução de {qtd_estornar}x do item #{item_id} na comanda #{comanda_id} (Operador #{operador_id})."
+        )
         return await self.obter_comanda(comanda_id)
 
     async def fechar_comanda(

@@ -595,12 +595,13 @@ async def adicionar_item_comanda(
 async def remover_item_comanda(
     comanda_id: int,
     item_id: int,
+    quantidade: Optional[int] = Query(None, gt=0, description="Quantidade a devolver (omitir para devolver todo o item)"),
     db: AsyncSession = Depends(obter_sessao),
     usuario: Usuario = Depends(obter_usuario_logado)
 ):
-    """Remove um item lançado por engano e estorna a quantidade ao estoque de gôndola."""
+    """Remove ou devolve parcialmente um item não consumido em comanda aberta e estorna o estoque de gôndola."""
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.remover_item(comanda_id, item_id, operador_id=usuario.id)
+    return await servico.remover_item(comanda_id, item_id, operador_id=usuario.id, quantidade=quantidade)
 
 @router.patch("/{comanda_id}/fechar", response_model=ComandaResponse)
 async def fechar_comanda(

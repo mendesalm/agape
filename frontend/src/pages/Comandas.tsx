@@ -132,6 +132,7 @@ export function Comandas() {
   const [categoriaFiltroMenu, setCategoriaFiltroMenu] = useState('todos');
   const [bandeja, setBandeja] = useState<Record<number, number>>({});
   const [enviandoBandeja, setEnviandoBandeja] = useState(false);
+  const [estornandoItemId, setEstornandoItemId] = useState<number | null>(null);
 
   // Tela 4: Fechamento & Comprovante
   const [isModalFecharOpen, setIsModalFecharOpen] = useState(false);
@@ -527,6 +528,28 @@ export function Comandas() {
       alert(err.response?.data?.detail || 'Erro ao lançar itens na comanda.');
     } finally {
       setEnviandoBandeja(false);
+    }
+  };
+
+  const devolverItemComanda = async (item: ItemComanda, quantidade?: number) => {
+    if (!comandaBalcaoAtiva || comandaBalcaoAtiva.status !== 'ABERTA') return;
+    const nomeItem = item.produto_nome || getProduto(item.produto_id)?.nome || `Item #${item.produto_id}`;
+    const qtdLabel = quantidade && quantidade < item.quantidade ? `${quantidade}x` : `${item.quantidade}x (total)`;
+    if (!window.confirm(`Confirmar devolução de ${qtdLabel} "${nomeItem}" para a gôndola?`)) return;
+
+    try {
+      setEstornandoItemId(item.id);
+      const res = await api.delete(`/comandas/${comandaBalcaoAtiva.id}/itens/${item.id}`, {
+        params: quantidade ? { quantidade } : undefined,
+      });
+      setComandaBalcaoAtiva(res.data);
+      await carregarDados();
+      setSucessoFeedback(`Devolução de ${qtdLabel} ${nomeItem} registrada e estoque estornado!`);
+      setTimeout(() => setSucessoFeedback(null), 3500);
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Erro ao devolver item da comanda.');
+    } finally {
+      setEstornandoItemId(null);
     }
   };
 
@@ -1530,9 +1553,62 @@ export function Comandas() {
                     <span>{totalItensBandeja} {totalItensBandeja === 1 ? 'item' : 'itens'}</span>
                   </div>
                   {totalItensBandeja === 0 ? (
-                    <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
-                      Toque nos produtos ao lado para adicionar à bandeja.
-                    </div>
+                    comandaBalcaoAtiva && comandaBalcaoAtiva.itens.length > 0 ? (
+                      <div className="space-y-2">
+                        <div className="py-2 text-center text-[11px] text-slate-500 border border-dashed border-white/10 rounded-xl">
+                          Toque nos produtos ao lado para adicionar à bandeja.
+                        </div>
+                        <div className="pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                          Já lançados na comanda
+                        </div>
+                        {comandaBalcaoAtiva.itens.map((item) => {
+                          const nomeItem = item.produto_nome || getProduto(item.produto_id)?.nome || `Item #${item.produto_id}`;
+                          return (
+                            <div
+                              key={item.id}
+                              className="p-2 rounded-xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[11px] font-bold text-white truncate">
+                                  {item.quantidade}x {nomeItem}
+                                </div>
+                                <div className="text-[10px] text-emerald-400 font-bold tabular-nums">
+                                  R$ {(item.quantidade * item.valor_unitario).toFixed(2).replace('.', ',')}
+                                </div>
+                              </div>
+                              {comandaBalcaoAtiva.status === 'ABERTA' && (
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {item.quantidade > 1 && (
+                                    <button
+                                      type="button"
+                                      disabled={estornandoItemId === item.id}
+                                      onClick={() => devolverItemComanda(item, 1)}
+                                      className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
+                                      title="Devolver 1 unidade não consumida"
+                                    >
+                                      -1
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={estornandoItemId === item.id}
+                                    onClick={() => devolverItemComanda(item)}
+                                    className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 transition disabled:opacity-40 cursor-pointer"
+                                    title="Devolver item completo"
+                                  >
+                                    <RotateCcw size={12} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
+                        Toque nos produtos ao lado para adicionar à bandeja.
+                      </div>
+                    )
                   ) : (
                     Object.entries(bandeja).map(([prodIdStr, qtd]) => {
                       const prod = getProduto(Number(prodIdStr));
@@ -1703,6 +1779,30 @@ export function Comandas() {
                               <span className="text-xs font-black text-emerald-400 tabular-nums">
                                 R$ {(item.quantidade * item.valor_unitario).toFixed(2).replace('.', ',')}
                               </span>
+                              {comandaBalcaoAtiva.status === 'ABERTA' && (
+                                <div className="flex items-center gap-1 ml-1">
+                                  {item.quantidade > 1 && (
+                                    <button
+                                      type="button"
+                                      disabled={estornandoItemId === item.id}
+                                      onClick={() => devolverItemComanda(item, 1)}
+                                      className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
+                                      title="Devolver 1 unidade não consumida"
+                                    >
+                                      -1
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={estornandoItemId === item.id}
+                                    onClick={() => devolverItemComanda(item)}
+                                    className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 transition disabled:opacity-40 cursor-pointer"
+                                    title="Devolver item não consumido para o estoque"
+                                  >
+                                    <RotateCcw size={13} />
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
