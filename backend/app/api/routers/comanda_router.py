@@ -580,6 +580,27 @@ async def obter_comanda(
     servico = ComandaService(db, usuario.tenant_id)
     return await servico.obter_comanda(comanda_id)
 
+async def _resolver_operador_por_qr(
+    db: AsyncSession,
+    usuario_logado: Usuario,
+    codigo_qr_operador: Optional[str]
+) -> Usuario:
+    if not codigo_qr_operador or not codigo_qr_operador.strip():
+        return usuario_logado
+    codigo = codigo_qr_operador.strip()
+    res = await db.execute(
+        select(Usuario).where(
+            Usuario.codigo_qr_operador == codigo,
+            Usuario.ativo == True
+        )
+    )
+    op = res.scalars().first()
+    if not op:
+        raise HTTPException(status_code=403, detail="QR Code do operador inválido ou inativo.")
+    if usuario_logado.tenant_id and op.tenant_id and op.tenant_id != usuario_logado.tenant_id:
+        raise HTTPException(status_code=403, detail="QR Code do operador pertence a outro estabelecimento.")
+    return op
+
 @router.post("/{comanda_id}/itens", response_model=ComandaResponse)
 async def adicionar_item_comanda(
     comanda_id: int, 
@@ -588,8 +609,9 @@ async def adicionar_item_comanda(
     usuario: Usuario = Depends(obter_usuario_logado)
 ):
     """Adiciona um produto à comanda debitando o saldo no Event Sourcing de Estoque com auditoria de operador."""
+    operador_efetivo = await _resolver_operador_por_qr(db, usuario, dados.codigo_qr_operador)
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.adicionar_item(comanda_id, dados, operador_id=usuario.id)
+    return await servico.adicionar_item(comanda_id, dados, operador_id=operador_efetivo.id)
 
 @router.delete("/{comanda_id}/itens/{item_id}", response_model=ComandaResponse)
 async def remover_item_comanda(
@@ -614,8 +636,11 @@ async def fechar_comanda(
     Encerra a comanda com a forma de pagamento escolhida (Pix, Dinheiro, Cartão ou Saldo/Fiado no Bar).
     Aplica validação de limite devedor máximo (R$ 100,00) e audita estoques e operador.
     """
+    operador_efetivo = await _resolver_operador_por_qr(
+        db, usuario, dados.codigo_qr_operador if dados else None
+    )
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.fechar_comanda(comanda_id, dados, usuario=usuario)
+    return await servico.fechar_comanda(comanda_id, dados, usuario=operador_efetivo)
 
 @router.get("/{comanda_id}/comprovante-termico", response_model=ComprovanteTermicoResponse)
 async def obter_comprovante_termico(

@@ -18,6 +18,7 @@ class Usuario(Base):
     cpf = Column(String(20), nullable=True, index=True)
     telefone = Column(String(30), nullable=True)
     senha_hash = Column(String(255), nullable=False)
+    codigo_qr_operador = Column(String(64), unique=True, index=True, nullable=True)
     ativo = Column(Boolean, default=True)
 
     # Cargos:

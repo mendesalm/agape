@@ -5,6 +5,7 @@ from sqlalchemy import text, or_
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+import secrets
 
 from app.core.database import obter_sessao
 from app.api.dependencias import obter_usuario_logado
@@ -75,10 +76,26 @@ class OperadorAgapeResponse(BaseModel):
     tipo_vinculo: str
     familiar_esigma_id: Optional[int] = None
     obreiro_responsavel_id: Optional[int] = None
+    codigo_qr_operador: Optional[str] = None
     ativo: bool
 
     class Config:
         from_attributes = True
+
+
+class ValidarQrOperadorRequest(BaseModel):
+    codigo_qr: str = Field(..., min_length=4, max_length=64)
+
+
+class ValidarQrOperadorResponse(BaseModel):
+    id: int
+    nome: str
+    cargo: str
+    codigo_qr_operador: str
+
+
+def _gerar_codigo_qr_operador() -> str:
+    return f"OPR-{secrets.token_hex(4).upper()}"
 
 
 # ==============================================================
@@ -389,7 +406,18 @@ async def listar_operadores_agape(
     if usuario.tenant_id:
         query = query.where(Usuario.tenant_id == usuario.tenant_id)
     res = await db.execute(query)
-    return res.scalars().all()
+    operadores = res.scalars().all()
+    alterado = False
+    for op in operadores:
+        if not op.codigo_qr_operador:
+            op.codigo_qr_operador = _gerar_codigo_qr_operador()
+            db.add(op)
+            alterado = True
+    if alterado:
+        await db.commit()
+        for op in operadores:
+            await db.refresh(op)
+    return operadores
 
 
 @router.post("/operadores", response_model=OperadorAgapeResponse, status_code=status.HTTP_201_CREATED)
@@ -420,6 +448,7 @@ async def cadastrar_operador_agape(
         tipo_vinculo=dados.tipo_vinculo,
         familiar_esigma_id=dados.familiar_esigma_id,
         obreiro_responsavel_id=dados.obreiro_responsavel_id,
+        codigo_qr_operador=_gerar_codigo_qr_operador(),
         ativo=True
     )
     db.add(novo_op)
@@ -466,6 +495,54 @@ async def alternar_status_operador_agape(
     await db.commit()
     await db.refresh(op)
     return op
+
+
+@router.post("/operadores/{operador_id}/regerar-qr", response_model=OperadorAgapeResponse)
+async def regerar_qr_operador(
+    operador_id: int,
+    db: AsyncSession = Depends(obter_sessao),
+    usuario: Usuario = Depends(obter_usuario_logado)
+):
+    """Regera o código QR único do crachá do operador."""
+    if usuario.cargo not in ("SUPERADMIN", "WEBMASTER"):
+        raise HTTPException(status_code=403, detail="Sem permissão.")
+
+    res = await db.execute(select(Usuario).where(Usuario.id == operador_id))
+    op = res.scalars().first()
+    if not op or (usuario.tenant_id and op.tenant_id != usuario.tenant_id):
+        raise HTTPException(status_code=404, detail="Operador não encontrado.")
+
+    op.codigo_qr_operador = _gerar_codigo_qr_operador()
+    await db.commit()
+    await db.refresh(op)
+    return op
+
+
+@router.post("/operadores/validar-qr", response_model=ValidarQrOperadorResponse)
+async def validar_qr_operador(
+    dados: ValidarQrOperadorRequest,
+    db: AsyncSession = Depends(obter_sessao),
+    usuario: Usuario = Depends(obter_usuario_logado)
+):
+    """Valida o crachá QR do operador no Totem/Balcão e retorna sua identidade ativa."""
+    codigo = dados.codigo_qr.strip()
+    res = await db.execute(
+        select(Usuario).where(
+            Usuario.codigo_qr_operador == codigo,
+            Usuario.ativo == True
+        )
+    )
+    op = res.scalars().first()
+    if not op:
+        raise HTTPException(status_code=404, detail="Crachá QR de operador não encontrado ou inativo.")
+    if usuario.tenant_id and op.tenant_id and op.tenant_id != usuario.tenant_id:
+        raise HTTPException(status_code=403, detail="Operador não pertence a este estabelecimento.")
+    return ValidarQrOperadorResponse(
+        id=op.id,
+        nome=op.nome,
+        cargo=op.cargo,
+        codigo_qr_operador=op.codigo_qr_operador,
+    )
 
 
 # ==============================================================

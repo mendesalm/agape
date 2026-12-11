@@ -145,6 +145,7 @@ export function Comandas() {
   const [isModalGeradorLoteOpen, setIsModalGeradorLoteOpen] = useState(false);
 
   const inputCartaoRef = useRef<HTMLInputElement>(null);
+  const ultimoBipOperadorFechamentoRef = useRef<{ code: string; at: number } | null>(null);
 
   const [isKioskLayout, setIsKioskLayout] = useState<boolean>(() => {
     const cfg = getRuntimeConfig();
@@ -190,6 +191,15 @@ export function Comandas() {
     };
   }, [isKioskLayout, isModalFecharOpen, isCameraAberta, modoCadastro1D, comandaBalcaoAtiva, bandeja]);
 
+  // Trava anti-erro: limpa bandeja livre sem cliente após 60s de inatividade
+  useEffect(() => {
+    if (comandaBalcaoAtiva || Object.keys(bandeja).length === 0) return;
+    const timer = window.setTimeout(() => {
+      setBandeja({});
+    }, 60000);
+    return () => window.clearTimeout(timer);
+  }, [bandeja, comandaBalcaoAtiva]);
+
   const handleBarcodeAction = async (action: BarcodeAction) => {
     emitirFeedbackBip();
     if (action.kind === 'ADMIN_ACTION') {
@@ -197,6 +207,56 @@ export function Comandas() {
         window.location.href = '/logistica';
       } else if (action.action === 'MENU') {
         setIsModalComandasAbertas(true);
+      }
+      return;
+    }
+
+    if (action.kind === 'OPERATOR_ACTION') {
+      try {
+        const resOp = await api.post('/esigma/operadores/validar-qr', { codigo_qr: action.code });
+        const operador = resOp.data as { id: number; nome: string; cargo: string; codigo_qr_operador: string };
+
+        // Caso A: Bandeja com itens + cliente identificado -> lança itens direto na comanda
+        if (totalItensBandeja > 0 && comandaBalcaoAtiva) {
+          await lancarBandejaNaComanda(operador.codigo_qr_operador, operador.nome);
+          return;
+        }
+
+        // Caso B: Bandeja com itens + sem cliente -> orienta bipar cliente
+        if (totalItensBandeja > 0 && !comandaBalcaoAtiva) {
+          setSucessoFeedback(`Operador ${operador.nome}: bipe agora o QR do Cliente para lançar.`);
+          setTimeout(() => setSucessoFeedback(null), 4000);
+          setAbaAtiva('comanda');
+          return;
+        }
+
+        // Caso C: Bandeja vazia + comanda aberta com consumo -> 1º bip abre Pagamento; 2º bip (<=6s) quita na Carteira
+        if (comandaBalcaoAtiva && comandaBalcaoAtiva.itens.length > 0) {
+          const agora = Date.now();
+          const ultimo = ultimoBipOperadorFechamentoRef.current;
+          if (
+            abaAtiva === 'fechamento' &&
+            ultimo &&
+            ultimo.code === operador.codigo_qr_operador &&
+            agora - ultimo.at <= 6000
+          ) {
+            ultimoBipOperadorFechamentoRef.current = null;
+            await fecharComandaExpressoCarteira(operador.codigo_qr_operador, operador.nome);
+            return;
+          }
+          ultimoBipOperadorFechamentoRef.current = { code: operador.codigo_qr_operador, at: agora };
+          setAbaAtiva('fechamento');
+          setSucessoFeedback(
+            `Operador ${operador.nome}: escolha o pagamento ou bipe o crachá novamente para quitar na Carteira.`
+          );
+          setTimeout(() => setSucessoFeedback(null), 4500);
+          return;
+        }
+
+        setSucessoFeedback(`Operador ${operador.nome} validado! Bipe um cliente ou produto para iniciar.`);
+        setTimeout(() => setSucessoFeedback(null), 3000);
+      } catch (err: any) {
+        alert(err.response?.data?.detail || 'Crachá QR de operador inválido ou desativado.');
       }
       return;
     }
@@ -494,7 +554,7 @@ export function Comandas() {
     });
   };
 
-  const lancarBandejaNaComanda = async () => {
+  const lancarBandejaNaComanda = async (codigoQrOperador?: string | unknown, nomeOperador?: string) => {
     if (!comandaBalcaoAtiva) {
       alert('Identifique um cliente na aba Comanda primeiro.');
       setAbaAtiva('comanda');
@@ -502,6 +562,8 @@ export function Comandas() {
     }
     const entries = Object.entries(bandeja);
     if (entries.length === 0) return;
+
+    const qrOperadorValido = typeof codigoQrOperador === 'string' ? codigoQrOperador : undefined;
 
     try {
       setEnviandoBandeja(true);
@@ -514,6 +576,7 @@ export function Comandas() {
           produto_id: parseInt(prodIdStr, 10),
           quantidade: qtd,
           observacao: obs,
+          codigo_qr_operador: qrOperadorValido,
         });
       }
 
@@ -521,11 +584,37 @@ export function Comandas() {
       setComandaBalcaoAtiva(res.data);
       setBandeja({});
       await carregarDados();
-      setSucessoFeedback('Itens lançados na comanda!');
+      setSucessoFeedback(
+        nomeOperador
+          ? `Itens lançados na comanda por ${nomeOperador}!`
+          : 'Itens lançados na comanda!'
+      );
       setTimeout(() => setSucessoFeedback(null), 3000);
       setAbaAtiva('historico');
     } catch (err: any) {
       alert(err.response?.data?.detail || 'Erro ao lançar itens na comanda.');
+    } finally {
+      setEnviandoBandeja(false);
+    }
+  };
+
+  const fecharComandaExpressoCarteira = async (codigoQrOperador: string, nomeOperador: string) => {
+    if (!comandaBalcaoAtiva) return;
+    try {
+      setEnviandoBandeja(true);
+      await api.patch(`/comandas/${comandaBalcaoAtiva.id}/fechar`, {
+        forma_pagamento: 'saldo_bar_fiado',
+        codigo_qr_operador: codigoQrOperador,
+        observacao: `Fechamento expresso via Crachá QR (${nomeOperador})`,
+      });
+      await carregarDados();
+      setSucessoFeedback(`Comanda #${comandaBalcaoAtiva.id} quitada na Carteira por ${nomeOperador}!`);
+      setTimeout(() => {
+        setSucessoFeedback(null);
+        finalizarAtendimentoBalcao();
+      }, 3000);
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Não foi possível quitar automaticamente na Carteira.');
     } finally {
       setEnviandoBandeja(false);
     }

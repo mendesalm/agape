@@ -16,6 +16,7 @@ interface Operador {
   tipo_vinculo: string;
   familiar_esigma_id?: number;
   obreiro_responsavel_id?: number;
+  codigo_qr_operador?: string;
   ativo: boolean;
 }
 
@@ -63,6 +64,22 @@ export function EquipeTaverna() {
   const [opCpf, setOpCpf] = useState('');
   const [opTelefone, setOpTelefone] = useState('');
   const [opCargo, setOpCargo] = useState<'OPERADOR_BALCAO' | 'GARCOM' | 'WEBMASTER'>('OPERADOR_BALCAO');
+  const [operadorQrModal, setOperadorQrModal] = useState<Operador | null>(null);
+  const [regerandoQr, setRegerandoQr] = useState(false);
+
+  const regerarQrOperador = async (op: Operador) => {
+    if (!confirm(`Regerar o QR Code de "${op.nome}"? O crachá anterior deixará de funcionar.`)) return;
+    try {
+      setRegerandoQr(true);
+      const res = await api.post(`/esigma/operadores/${op.id}/regerar-qr`);
+      setOperadorQrModal(res.data);
+      await carregarOperadores();
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Erro ao regerar QR Code.');
+    } finally {
+      setRegerandoQr(false);
+    }
+  };
   const [opFamiliarId, setOpFamiliarId] = useState<number | undefined>(undefined);
   const [opObreiroId, setOpObreiroId] = useState<number | undefined>(undefined);
 
@@ -308,19 +325,30 @@ export function EquipeTaverna() {
                         )}
                       </td>
                       <td className="py-4 px-6 text-right">
-                        {op.cargo !== 'SUPERADMIN' && (
+                        <div className="inline-flex items-center gap-2">
                           <button
-                            onClick={() => alternarStatusOperador(op)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                              op.ativo
-                                ? 'bg-red-50 text-red-700 hover:bg-red-100'
-                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            }`}
+                            type="button"
+                            onClick={() => setOperadorQrModal(op)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                            title="Ver / Imprimir Crachá QR do Operador"
                           >
-                            {op.ativo ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-                            {op.ativo ? 'Bloquear Turno' : 'Liberar Turno'}
+                            <QrCode size={15} />
+                            Crachá QR
                           </button>
-                        )}
+                          {op.cargo !== 'SUPERADMIN' && (
+                            <button
+                              onClick={() => alternarStatusOperador(op)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                                op.ativo
+                                  ? 'bg-red-50 text-red-700 hover:bg-red-100'
+                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {op.ativo ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+                              {op.ativo ? 'Bloquear Turno' : 'Liberar Turno'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -670,6 +698,59 @@ export function EquipeTaverna() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CRACHÁ QR DO OPERADOR */}
+      {operadorQrModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden p-6 text-center space-y-4">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">
+                Crachá de Autorização • Totem
+              </span>
+              <h3 className="text-lg font-extrabold text-gray-900 mt-0.5">{operadorQrModal.nome}</h3>
+              <p className="text-xs text-gray-500">{operadorQrModal.cargo}</p>
+            </div>
+
+            <div className="inline-flex p-4 rounded-2xl bg-white border-2 border-gray-200 shadow-inner">
+              <QRCode value={operadorQrModal.codigo_qr_operador || `OPR-${operadorQrModal.id}`} size={180} />
+            </div>
+
+            <div className="px-3 py-1.5 rounded-lg bg-gray-100 font-mono text-xs font-bold text-gray-800 inline-block">
+              {operadorQrModal.codigo_qr_operador || 'Sem código'}
+            </div>
+
+            <p className="text-[11px] text-gray-500 leading-relaxed">
+              Apresente este QR Code ao leitor do Totem para confirmar lançamentos na comanda ou iniciar o pagamento.
+            </p>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={regerandoQr}
+                onClick={() => regerarQrOperador(operadorQrModal)}
+                className="flex-1 py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={regerandoQr ? 'animate-spin' : ''} />
+                Regerar QR
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
+              >
+                Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={() => setOperadorQrModal(null)}
+                className="py-2 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition"
+              >
+                Fechar
+              </button>
             </div>
           </div>
         </div>

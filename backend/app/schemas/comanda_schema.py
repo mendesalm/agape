@@ -9,7 +9,7 @@ class ItemComandaBase(BaseModel):
     quantidade: int = Field(default=1, gt=0)
 
 class ItemComandaCreate(ItemComandaBase):
-    pass
+    codigo_qr_operador: Optional[str] = Field(None, max_length=64)
 
 class ItemComandaResponse(ItemComandaBase):
     id: int
@@ -47,6 +47,7 @@ class FecharComandaRequest(BaseModel):
     observacao: Optional[str] = Field(None, max_length=255)
     cliente_id: Optional[int] = None
     dados_cartao: Optional[DadosCartaoCredito] = None
+    codigo_qr_operador: Optional[str] = Field(None, max_length=64)
 
 class RecargaSaldoBarRequest(BaseModel):
     cliente_id: int

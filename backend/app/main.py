@@ -81,6 +81,8 @@ async def lifespan(app: FastAPI):
                 sync_conn.execute(text(f"ALTER TABLE {tabela_usr} ADD COLUMN familiar_esigma_id INTEGER NULL"))
             if "obreiro_responsavel_id" not in colunas_usuarios:
                 sync_conn.execute(text(f"ALTER TABLE {tabela_usr} ADD COLUMN obreiro_responsavel_id INTEGER NULL"))
+            if "codigo_qr_operador" not in colunas_usuarios:
+                sync_conn.execute(text(f"ALTER TABLE {tabela_usr} ADD COLUMN codigo_qr_operador VARCHAR(64) NULL"))
 
             colunas_est = {c["name"] for c in insp.get_columns(tabela_est)}
             if "point_device_id" not in colunas_est:
