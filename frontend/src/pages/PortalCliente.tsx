@@ -24,6 +24,8 @@ import {
   Camera,
   Trash2,
   Plus,
+  Minus,
+  ShoppingBag,
   CreditCard,
   Lock
 } from 'lucide-react';
@@ -202,6 +204,78 @@ export const PortalCliente: React.FC = () => {
   const [cartaoValidade, setCartaoValidade] = useState('');
   const [cartaoCvv, setCartaoCvv] = useState('');
   const [salvarCartao, setSalvarCartao] = useState(true);
+
+  // Pré-Pedido pelo Smartphone (PED-*)
+  const [modalPedidoAberto, setModalPedidoAberto] = useState(false);
+  const [produtosCardapio, setProdutosCardapio] = useState<any[]>([]);
+  const [carregandoCardapio, setCarregandoCardapio] = useState(false);
+  const [carrinhoPedido, setCarrinhoPedido] = useState<Record<number, number>>({});
+  const [pagarAgoraPedido, setPagarAgoraPedido] = useState(false);
+  const [formaPgtoPedido, setFormaPgtoPedido] = useState<'carteira' | 'pix'>('carteira');
+  const [gerandoPedido, setGerandoPedido] = useState(false);
+  const [prePedidoGerado, setPrePedidoGerado] = useState<any | null>(null);
+
+  const abrirModalPedido = async () => {
+    setModalPedidoAberto(true);
+    setPrePedidoGerado(null);
+    try {
+      setCarregandoCardapio(true);
+      const res = await api.get('/produtos/?apenas_com_estoque=true');
+      const ativos = (Array.isArray(res.data) ? res.data : []).filter(
+        (p: any) => p.ativo && (p.quantidade_gondola ?? p.quantidade_estoque ?? 0) > 0
+      );
+      setProdutosCardapio(ativos);
+    } catch {
+      setProdutosCardapio([]);
+    } finally {
+      setCarregandoCardapio(false);
+    }
+  };
+
+  const alterarCarrinhoPedido = (prodId: number, delta: number, maxDisp: number) => {
+    setCarrinhoPedido((prev) => {
+      const atual = prev[prodId] || 0;
+      const prox = Math.max(0, Math.min(maxDisp, atual + delta));
+      if (prox === 0) {
+        const copy = { ...prev };
+        delete copy[prodId];
+        return copy;
+      }
+      return { ...prev, [prodId]: prox };
+    });
+  };
+
+  const totalItensPedido = Object.values(carrinhoPedido).reduce((a, b) => a + b, 0);
+  const totalValorPedido = Object.entries(carrinhoPedido).reduce((acc, [id, q]) => {
+    const p = produtosCardapio.find((x) => x.id === Number(id));
+    return acc + (p ? Number(p.preco_venda) * q : 0);
+  }, 0);
+
+  const handleGerarPrePedido = async () => {
+    if (!cliente?.id || totalItensPedido === 0) return;
+    try {
+      setGerandoPedido(true);
+      const itens = Object.entries(carrinhoPedido).map(([produto_id, quantidade]) => ({
+        produto_id: Number(produto_id),
+        quantidade,
+      }));
+      const res = await api.post('/pre-pedidos', {
+        cliente_id: cliente.id,
+        itens,
+        pagar_agora: pagarAgoraPedido,
+        forma_pagamento: pagarAgoraPedido ? formaPgtoPedido : 'carteira',
+      });
+      setPrePedidoGerado(res.data);
+      setCarrinhoPedido({});
+      if (pagarAgoraPedido) {
+        await carregarPerfil(cliente.id);
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Erro ao gerar código de pedido.');
+    } finally {
+      setGerandoPedido(false);
+    }
+  };
 
   const formatarNumeroCartao = (val: string) => {
     const limpo = val.replace(/\D/g, '').slice(0, 16);
@@ -1959,14 +2033,24 @@ export const PortalCliente: React.FC = () => {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setModalQrExpandido(true)}
-            className="shrink-0 w-full h-11 px-4 rounded-2xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(16,185,129,0.25)] transition cursor-pointer"
-          >
-            <Maximize2 className="w-4 h-4" />
-            <span>Expandir QR Code para Leitura</span>
-          </button>
+          <div className="shrink-0 w-full grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setModalQrExpandido(true)}
+              className="h-11 px-3 rounded-2xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-[0_0_18px_rgba(16,185,129,0.25)] transition cursor-pointer"
+            >
+              <Maximize2 className="w-4 h-4" />
+              <span>Expandir QR</span>
+            </button>
+            <button
+              type="button"
+              onClick={abrirModalPedido}
+              className="h-11 px-3 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4 text-cyan-300" />
+              <span>Fazer Pedido</span>
+            </button>
+          </div>
         </section>
       ) : (
         <div className="relative z-10 shrink-0 px-3.5 py-2.5 rounded-2xl bg-[#0f131c] border border-emerald-400/35 flex items-center justify-between gap-3">
@@ -1981,14 +2065,24 @@ export const PortalCliente: React.FC = () => {
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setModalQrExpandido(true)}
-            className="shrink-0 h-10 px-3.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-[11px] flex items-center gap-1.5 cursor-pointer"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>Expandir QR</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={abrirModalPedido}
+              className="h-10 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-black text-[11px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Pedido</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalQrExpandido(true)}
+              className="h-10 px-3.5 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-[11px] flex items-center gap-1.5 cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Expandir QR</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -2259,6 +2353,200 @@ export const PortalCliente: React.FC = () => {
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PRÉ-PEDIDO PELO SMARTPHONE (PED-*) */}
+      {modalPedidoAberto && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-lg max-h-[90vh] rounded-3xl bg-[#0f131c] border border-cyan-400/40 shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-4 bg-[#0a0e17] border-b border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="w-5 h-5 text-cyan-300" />
+                <div>
+                  <h3 className="text-sm font-black text-white">Pedido pelo Smartphone</h3>
+                  <p className="text-[10px] text-slate-400">Monte seu pedido e gere o QR Code para retirar no balcão</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPedidoAberto(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {prePedidoGerado ? (
+              <div className="p-6 text-center space-y-4 overflow-y-auto">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+                    prePedidoGerado.status === 'PAGO'
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                      : 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {prePedidoGerado.status === 'PAGO'
+                    ? `Pago (${prePedidoGerado.forma_pagamento?.toUpperCase()}) • Retirada Expressa`
+                    : 'Pendente • Lançar na Comanda'}
+                </span>
+
+                <div className="inline-flex p-4 bg-white rounded-2xl border-2 border-cyan-400 shadow-xl">
+                  <QRCode value={prePedidoGerado.codigo_qr} size={190} bgColor="#FFFFFF" fgColor="#070F1E" level="H" />
+                </div>
+
+                <div className="font-mono text-sm font-black text-cyan-300 tracking-widest">
+                  {prePedidoGerado.codigo_qr}
+                </div>
+
+                <div className="p-3 rounded-2xl bg-[#181b25] border border-white/10 text-left space-y-1 text-xs">
+                  {prePedidoGerado.itens?.map((it: any, idx: number) => (
+                    <div key={idx} className="flex justify-between text-slate-200">
+                      <span>{it.quantidade}x {it.nome}</span>
+                      <span className="font-bold text-emerald-400">
+                        R$ {(it.quantidade * it.preco_unitario).toFixed(2).replace('.', ',')}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="pt-2 border-t border-white/10 flex justify-between font-black text-white">
+                    <span>Total</span>
+                    <span className="text-emerald-400">R$ {Number(prePedidoGerado.total).toFixed(2).replace('.', ',')}</span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  Apresente este QR Code ao leitor do Totem/Balcão para o operador confirmar a entrega.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setModalPedidoAberto(false)}
+                  className="w-full py-3 rounded-xl bg-[#10b981] text-[#022c22] font-black text-xs uppercase tracking-wider"
+                >
+                  Concluir
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
+                  {carregandoCardapio ? (
+                    <div className="py-10 text-center text-xs text-slate-400">Carregando produtos...</div>
+                  ) : produtosCardapio.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-400">Nenhum produto disponível no momento.</div>
+                  ) : (
+                    produtosCardapio.map((prod) => {
+                      const qtd = carrinhoPedido[prod.id] || 0;
+                      const disp = prod.quantidade_gondola ?? prod.quantidade_estoque ?? 0;
+                      return (
+                        <div
+                          key={prod.id}
+                          className="p-3 rounded-2xl bg-[#181b25] border border-white/10 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-white truncate">{prod.nome}</div>
+                            <div className="text-[11px] text-emerald-400 font-black tabular-nums">
+                              R$ {Number(prod.preco_venda).toFixed(2).replace('.', ',')}
+                              <span className="ml-2 text-[10px] font-normal text-slate-400">({disp} disp.)</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {qtd > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => alterarCarrinhoPedido(prod.id, -1, disp)}
+                                  className="w-8 h-8 rounded-xl bg-white/10 text-white flex items-center justify-center"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="w-6 text-center text-xs font-black text-white">{qtd}</span>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              disabled={qtd >= disp}
+                              onClick={() => alterarCarrinhoPedido(prod.id, 1, disp)}
+                              className="w-8 h-8 rounded-xl bg-[#10b981] text-[#022c22] flex items-center justify-center disabled:opacity-40"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {totalItensPedido > 0 && (
+                  <div className="p-4 bg-[#0a0e17] border-t border-white/10 space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPagarAgoraPedido(false)}
+                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold transition ${
+                          !pagarAgoraPedido
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                            : 'bg-[#181b25] border-white/10 text-slate-400'
+                        }`}
+                      >
+                        Lançar na Comanda
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPagarAgoraPedido(true)}
+                        className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold transition ${
+                          pagarAgoraPedido
+                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                            : 'bg-[#181b25] border-white/10 text-slate-400'
+                        }`}
+                      >
+                        Pagar Agora (Expresso)
+                      </button>
+                    </div>
+
+                    {pagarAgoraPedido && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFormaPgtoPedido('carteira')}
+                          className={`py-1.5 rounded-lg border text-[11px] font-bold ${
+                            formaPgtoPedido === 'carteira'
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-[#181b25] border-white/10 text-slate-400'
+                          }`}
+                        >
+                          Carteira / Saldo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormaPgtoPedido('pix')}
+                          className={`py-1.5 rounded-lg border text-[11px] font-bold ${
+                            formaPgtoPedido === 'pix'
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-[#181b25] border-white/10 text-slate-400'
+                          }`}
+                        >
+                          Pix Instantâneo
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={gerandoPedido}
+                      onClick={handleGerarPrePedido}
+                      className="w-full py-3 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] font-black text-xs uppercase tracking-wider transition disabled:opacity-50"
+                    >
+                      {gerandoPedido
+                        ? 'Gerando QR do Pedido...'
+                        : `Gerar QR (${totalItensPedido} itens • R$ ${totalValorPedido.toFixed(2).replace('.', ',')})`}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}

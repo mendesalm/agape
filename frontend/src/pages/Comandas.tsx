@@ -133,6 +133,15 @@ export function Comandas() {
   const [bandeja, setBandeja] = useState<Record<number, number>>({});
   const [enviandoBandeja, setEnviandoBandeja] = useState(false);
   const [estornandoItemId, setEstornandoItemId] = useState<number | null>(null);
+  const [prePedidoAtivo, setPrePedidoAtivo] = useState<{
+    codigo_qr: string;
+    cliente_id: number;
+    cliente_nome: string;
+    itens: { produto_id: number; nome: string; quantidade: number; preco_unitario: number }[];
+    total: number;
+    status: string;
+    forma_pagamento?: string;
+  } | null>(null);
 
   // Tela 4: Fechamento & Comprovante
   const [isModalFecharOpen, setIsModalFecharOpen] = useState(false);
@@ -211,10 +220,30 @@ export function Comandas() {
       return;
     }
 
+    if (action.kind === 'PRE_ORDER') {
+      try {
+        const resPre = await api.get(`/pre-pedidos/${encodeURIComponent(action.code)}`);
+        setPrePedidoAtivo(resPre.data);
+        setSucessoFeedback(
+          `Pré-pedido ${resPre.data.codigo_qr} (${resPre.data.cliente_nome}) carregado! Bipe o crachá OPR-* ou toque em Confirmar.`
+        );
+        setTimeout(() => setSucessoFeedback(null), 5000);
+      } catch (err: any) {
+        alert(err.response?.data?.detail || 'Pré-pedido não encontrado ou expirado.');
+      }
+      return;
+    }
+
     if (action.kind === 'OPERATOR_ACTION') {
       try {
         const resOp = await api.post('/esigma/operadores/validar-qr', { codigo_qr: action.code });
         const operador = resOp.data as { id: number; nome: string; cargo: string; codigo_qr_operador: string };
+
+        // Caso 0: Pré-pedido do smartphone aguardando validação -> confirma direto!
+        if (prePedidoAtivo) {
+          await confirmarPrePedidoAtivo(operador.codigo_qr_operador, operador.nome);
+          return;
+        }
 
         // Caso A: Bandeja com itens + cliente identificado -> lança itens direto na comanda
         if (totalItensBandeja > 0 && comandaBalcaoAtiva) {
@@ -554,6 +583,37 @@ export function Comandas() {
     });
   };
 
+  const confirmarPrePedidoAtivo = async (codigoQrOperador?: string | unknown, nomeOperador?: string) => {
+    if (!prePedidoAtivo) return;
+    const qrOperadorValido = typeof codigoQrOperador === 'string' ? codigoQrOperador : undefined;
+    try {
+      setEnviandoBandeja(true);
+      const res = await api.post(`/pre-pedidos/${encodeURIComponent(prePedidoAtivo.codigo_qr)}/confirmar`, {
+        codigo_qr_operador: qrOperadorValido,
+      });
+      const confirmado = res.data;
+      const estavaPago = prePedidoAtivo.status === 'PAGO';
+      setPrePedidoAtivo(null);
+      await carregarDados();
+      if (!estavaPago && confirmado.comanda_id) {
+        const resCom = await api.get(`/comandas/${confirmado.comanda_id}`);
+        setComandaBalcaoAtiva(resCom.data);
+        await carregarDetalhesClienteAtivo(resCom.data.cliente_id);
+        setAbaAtiva('historico');
+      }
+      setSucessoFeedback(
+        estavaPago
+          ? `Retirada expressa ${confirmado.codigo_qr} liberada${nomeOperador ? ` por ${nomeOperador}` : ''}!`
+          : `Pré-pedido ${confirmado.codigo_qr} lançado na comanda${nomeOperador ? ` por ${nomeOperador}` : ''}!`
+      );
+      setTimeout(() => setSucessoFeedback(null), 4000);
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'Erro ao confirmar pré-pedido.');
+    } finally {
+      setEnviandoBandeja(false);
+    }
+  };
+
   const lancarBandejaNaComanda = async (codigoQrOperador?: string | unknown, nomeOperador?: string) => {
     if (!comandaBalcaoAtiva) {
       alert('Identifique um cliente na aba Comanda primeiro.');
@@ -761,6 +821,54 @@ export function Comandas() {
           <div className="mx-3 mt-2 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
             <span className="truncate">{sucessoFeedback}</span>
+          </div>
+        )}
+
+        {/* BANNER DE PRÉ-PEDIDO SMARTPHONE (PED-*) */}
+        {prePedidoAtivo && (
+          <div className="mx-3 mt-2 p-3 rounded-2xl bg-cyan-950/60 border border-cyan-400/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-[10px] font-black">
+                  {prePedidoAtivo.codigo_qr}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                    prePedidoAtivo.status === 'PAGO'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {prePedidoAtivo.status === 'PAGO' ? 'PAGO • Retirada Expressa' : 'PENDENTE • Lançar na Comanda'}
+                </span>
+                <span className="text-xs font-black text-white truncate">{prePedidoAtivo.cliente_nome}</span>
+              </div>
+              <div className="text-[11px] text-slate-300 mt-1 truncate">
+                {prePedidoAtivo.itens.map((it) => `${it.quantidade}x ${it.nome}`).join(', ')} •{' '}
+                <strong className="text-emerald-400">R$ {prePedidoAtivo.total.toFixed(2).replace('.', ',')}</strong>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPrePedidoAtivo(null)}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-slate-300 cursor-pointer"
+              >
+                Dispensar
+              </button>
+              <button
+                type="button"
+                disabled={enviandoBandeja}
+                onClick={() => confirmarPrePedidoAtivo()}
+                className="px-4 py-2 rounded-xl bg-[#10b981] hover:bg-[#34d399] text-[#022c22] text-xs font-black transition disabled:opacity-50 cursor-pointer"
+              >
+                {enviandoBandeja
+                  ? 'Confirmando...'
+                  : prePedidoAtivo.status === 'PAGO'
+                  ? 'Liberar Retirada ✓'
+                  : 'Lançar na Comanda ✓'}
+              </button>
+            </div>
           </div>
         )}
 

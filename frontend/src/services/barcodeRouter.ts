@@ -1,6 +1,7 @@
 export type BarcodeAction =
   | { kind: 'CLIENT_OR_COMANDA'; raw: string; code: string }
   | { kind: 'OPERATOR_ACTION'; raw: string; code: string }
+  | { kind: 'PRE_ORDER'; raw: string; code: string }
   | { kind: 'PRODUCT'; raw: string; code: string }
   | { kind: 'ADMIN_ACTION'; raw: string; action: 'MENU' | 'ESTOQUE' | 'REIMPRIMIR' | 'UNKNOWN' }
   | { kind: 'UNKNOWN'; raw: string; code: string };
@@ -31,9 +32,12 @@ export function parseBarcode(rawInput: string): BarcodeAction {
     return { kind: 'ADMIN_ACTION', raw, action: 'UNKNOWN' };
   }
 
-  // 2. Crachá do Operador (OPR-*)
+  // 2. Crachá do Operador (OPR-*) e Pré-Pedido Smartphone (PED-*)
   if (upper.startsWith('OPR-')) {
     return { kind: 'OPERATOR_ACTION', raw, code: raw };
+  }
+  if (upper.startsWith('PED-')) {
+    return { kind: 'PRE_ORDER', raw, code: upper };
   }
 
   // 3. Cliente / Comanda (CMD-*, USR-* ou legados AGAPE:CLI:*, TAVERNA:CLI:*, BIPFY:*)
