@@ -24,6 +24,7 @@ import {
   RotateCcw,
   ClipboardList,
   Lock,
+  Printer,
 } from 'lucide-react';
 import { LeitorQrCameraModal } from '../components/LeitorQrCameraModal';
 import { ProdutoGlassThumb } from '../components/ProdutoGlassThumb';
@@ -365,8 +366,33 @@ export function Comandas() {
     }
   };
 
-  const imprimirComandaAutomatica = async (comandaId: number) => {
-    if (comandasImpressasRef.current.has(comandaId)) return;
+  const emitirSomLiberacao = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const tocarNota = (freq: number, inicio: number, duracao: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, inicio);
+        gain.gain.setValueAtTime(0.14, inicio);
+        gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracao);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(inicio);
+        osc.stop(inicio + duracao);
+      };
+      const t0 = ctx.currentTime;
+      tocarNota(660, t0, 0.14);
+      tocarNota(880, t0 + 0.14, 0.22);
+    } catch {
+      // Ignora bloqueio de áudio sem interação prévia
+    }
+  };
+
+  const imprimirComandaAutomatica = async (comandaId: number, forcarReimpressao = false) => {
+    if (!forcarReimpressao && comandasImpressasRef.current.has(comandaId)) return;
     comandasImpressasRef.current.add(comandaId);
     try {
       const res = await api.get(`/comandas/${comandaId}/comprovante-termico`);
@@ -386,14 +412,29 @@ export function Comandas() {
         formaPagamento: comp.forma_pagamento || 'Carteira',
         dataHora: comp.data_hora || new Date().toISOString(),
       });
+      let impressoRede = false;
+      if (!result.printedSilently) {
+        const resRede = await api.post(`/comandas/${comandaId}/imprimir-rede`).catch(() => ({ data: { ok: false } }));
+        impressoRede = Boolean(resRede.data?.ok);
+      }
+      if (forcarReimpressao) {
+        setSucessoFeedback(
+          result.printedSilently || impressoRede
+            ? `2ª via da comanda #${comandaId} enviada para impressão!`
+            : `Impressão da comanda #${comandaId} simulada (sem impressora conectada).`
+        );
+        setTimeout(() => setSucessoFeedback(null), 3000);
+      }
       await registrarLogTotem(
         'IMPRESSAO_COMANDA',
-        result.printedSilently || result.mocked ? 'SUCESSO' : 'ALERTA',
+        result.printedSilently || impressoRede || result.mocked ? 'SUCESSO' : 'ALERTA',
         result.printedSilently
-          ? `Comanda #${comandaId} impressa automaticamente.`
+          ? `Comanda #${comandaId} impressa via dispositivo.`
+          : impressoRede
+          ? `Comanda #${comandaId} impressa via rede.`
           : result.mocked
           ? `Impressão automática registrada em modo simulação para comanda #${comandaId}.`
-          : `Impressora não conectada para impressão automática da comanda #${comandaId}.`,
+          : `Impressora não conectada para impressão da comanda #${comandaId}.`,
         { categoria: 'TECNICO', comanda_id: comandaId }
       );
     } catch (err: any) {
@@ -407,6 +448,7 @@ export function Comandas() {
   };
 
   const acionarSinalVerdeLiberacao = (comandaId: number, nome: string, origem?: string) => {
+    emitirSomLiberacao();
     setClienteLiberadoSinal({ comandaId, nome, origem });
     window.setTimeout(() => {
       setClienteLiberadoSinal((prev) => (prev?.comandaId === comandaId ? null : prev));
@@ -1680,7 +1722,29 @@ export function Comandas() {
                                     {encerrada ? 'ENCERRADA' : 'ABERTA'}
                                   </span>
                                 </div>
-                                <ArrowRight size={14} className="text-slate-400" />
+                                {encerrada ? (
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      imprimirComandaAutomatica(c.id, true);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        imprimirComandaAutomatica(c.id, true);
+                                      }
+                                    }}
+                                    className="p-2 rounded-xl bg-emerald-400/20 hover:bg-emerald-400/35 border border-emerald-400/40 text-emerald-200 transition cursor-pointer"
+                                    title="Reimprimir 2ª via do cupom"
+                                  >
+                                    <Printer size={14} />
+                                  </span>
+                                ) : (
+                                  <ArrowRight size={14} className="text-slate-400" />
+                                )}
                               </div>
                             </button>
                           );

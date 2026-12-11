@@ -27,6 +27,8 @@ from app.api.dependencias import obter_usuario_logado
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente, CartaoFisico, VinculoCartaoCliente, StatusCartaoFisico
 from app.models.comanda import Comanda, ItemComanda
+from app.models.estabelecimento import Estabelecimento
+import asyncio
 from app.core.datetime_utils import utc_now
 from app.services.realtime_bus import realtime_bus
 from app.services.audit_log_service import registrar_evento_log
@@ -770,6 +772,57 @@ async def obter_comprovante_termico(
     """
     servico = ComandaService(db, usuario.tenant_id)
     return await servico.gerar_comprovante_termico(comanda_id)
+
+
+@router.post("/{comanda_id}/imprimir-rede")
+async def imprimir_comanda_em_rede(
+    comanda_id: int,
+    db: AsyncSession = Depends(obter_sessao),
+    usuario: Usuario = Depends(obter_usuario_logado)
+):
+    """
+    Envia o cupom ESC/POS diretamente para a impressora térmica configurada em rede (TCP 9100),
+    permitindo impressão automática mesmo quando o Totem roda via navegador/PWA.
+    """
+    res_est = await db.execute(
+        select(Estabelecimento).where(Estabelecimento.id == usuario.tenant_id)
+    )
+    est = res_est.scalars().first()
+    ip_impressora = (est.impressora_rede_ip or "").strip() if est else ""
+    if not ip_impressora:
+        return {"ok": False, "motivo": "Impressora de rede não configurada no estabelecimento."}
+
+    servico = ComandaService(db, usuario.tenant_id)
+    comp = await servico.gerar_comprovante_termico(comanda_id)
+    payload_bytes = comp.texto_escpos.encode("cp850", errors="replace") + b"\n\n\n\x1dV\x00"
+
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(ip_impressora, 9100), timeout=3.0)
+        writer.write(payload_bytes)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="TECNICO",
+            tipo_evento="IMPRESSAO_REDE",
+            status="SUCESSO",
+            operador_id=usuario.id,
+            comanda_id=comanda_id,
+            mensagem=f"Cupom da comanda #{comanda_id} impresso via rede ({ip_impressora}:9100).",
+        )
+        return {"ok": True, "ip": ip_impressora}
+    except Exception as exc:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="TECNICO",
+            tipo_evento="IMPRESSAO_REDE",
+            status="FALHA",
+            operador_id=usuario.id,
+            comanda_id=comanda_id,
+            mensagem=f"Falha ao imprimir comanda #{comanda_id} em {ip_impressora}:9100 ({exc}).",
+        )
+        return {"ok": False, "motivo": str(exc)}
 
 @router.get("/relatorios/extrato-periodo")
 async def obter_extrato_periodo(

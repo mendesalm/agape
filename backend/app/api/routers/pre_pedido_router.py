@@ -161,6 +161,43 @@ async def criar_pre_pedido(
     )
 
 
+@router.get("/cliente/{cliente_id}/ativos", response_model=List[PrePedidoResponse])
+async def listar_pre_pedidos_ativos_cliente(
+    cliente_id: int,
+    db: AsyncSession = Depends(obter_sessao),
+    usuario: Usuario = Depends(obter_usuario_logado),
+):
+    """Lista os pré-pedidos (PENDENTE ou PAGO) ainda não confirmados do cliente dentro da janela de validade."""
+    agora = utc_now()
+    res = await db.execute(
+        select(PrePedido)
+        .options(selectinload(PrePedido.cliente))
+        .where(
+            PrePedido.cliente_id == cliente_id,
+            PrePedido.tenant_id == usuario.tenant_id,
+            PrePedido.status.in_(["PENDENTE", "PAGO"]),
+            PrePedido.expira_em > agora,
+        )
+        .order_by(PrePedido.id.desc())
+    )
+    lista = res.scalars().all()
+    return [
+        PrePedidoResponse(
+            id=p.id,
+            codigo_qr=p.codigo_qr,
+            cliente_id=p.cliente_id,
+            cliente_nome=p.cliente.nome if p.cliente else f"Cliente #{p.cliente_id}",
+            itens=p.itens or [],
+            total=p.total,
+            status=p.status,
+            forma_pagamento=p.forma_pagamento,
+            comanda_id=p.comanda_id,
+            expira_em=p.expira_em,
+        )
+        for p in lista
+    ]
+
+
 @router.get("/{codigo_qr}", response_model=PrePedidoResponse)
 async def consultar_pre_pedido(
     codigo_qr: str,

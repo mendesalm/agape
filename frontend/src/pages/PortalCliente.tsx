@@ -214,6 +214,16 @@ export const PortalCliente: React.FC = () => {
   const [formaPgtoPedido, setFormaPgtoPedido] = useState<'carteira' | 'pix'>('carteira');
   const [gerandoPedido, setGerandoPedido] = useState(false);
   const [prePedidoGerado, setPrePedidoGerado] = useState<any | null>(null);
+  const [prePedidosAtivos, setPrePedidosAtivos] = useState<any[]>([]);
+
+  const carregarPrePedidosAtivos = async (clienteId: number) => {
+    try {
+      const res = await api.get(`/pre-pedidos/cliente/${clienteId}/ativos`);
+      setPrePedidosAtivos(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setPrePedidosAtivos([]);
+    }
+  };
 
   const abrirModalPedido = async () => {
     setModalPedidoAberto(true);
@@ -267,6 +277,7 @@ export const PortalCliente: React.FC = () => {
       });
       setPrePedidoGerado(res.data);
       setCarrinhoPedido({});
+      await carregarPrePedidosAtivos(cliente.id);
       if (pagarAgoraPedido) {
         await carregarPerfil(cliente.id);
       }
@@ -387,6 +398,7 @@ export const PortalCliente: React.FC = () => {
 
       if (dados.cliente?.id) {
         carregarFaturas(dados.cliente.id);
+        carregarPrePedidosAtivos(dados.cliente.id);
       }
     } catch (err) {
       console.error('Erro ao carregar perfil do cliente:', err);
@@ -695,6 +707,43 @@ export const PortalCliente: React.FC = () => {
           <span>Trocar</span>
         </button>
       </header>
+
+      {/* ATALHO DE PRÉ-PEDIDO ATIVO (PED-*) PARA REABRIR QR NO BALCÃO */}
+      {prePedidosAtivos.length > 0 && (
+        <div className="relative z-10 shrink-0 px-3.5 py-2.5 rounded-2xl bg-cyan-950/60 border border-cyan-400/45 flex items-center justify-between gap-2 shadow-lg">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span className="text-xs font-black text-white truncate">
+                Pedido Ativo: {prePedidosAtivos[0].codigo_qr}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                  prePedidosAtivos[0].status === 'PAGO'
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : 'bg-amber-500/25 text-amber-300'
+                }`}
+              >
+                {prePedidosAtivos[0].status}
+              </span>
+            </div>
+            <p className="text-[10px] text-cyan-200/80 truncate mt-0.5">
+              {prePedidosAtivos[0].itens?.map((it: any) => `${it.quantidade}x ${it.nome}`).join(', ')} • R${' '}
+              {Number(prePedidosAtivos[0].total).toFixed(2).replace('.', ',')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPrePedidoGerado(prePedidosAtivos[0]);
+              setModalPedidoAberto(true);
+            }}
+            className="shrink-0 px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#070F1E] font-black text-[11px] transition cursor-pointer"
+          >
+            Ver QR
+          </button>
+        </div>
+      )}
 
       {/* CARTÃO EM CASCATA 1: DADOS PESSOAIS */}
       <section
