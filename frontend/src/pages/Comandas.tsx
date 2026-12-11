@@ -142,6 +142,13 @@ export function Comandas() {
     status: string;
     forma_pagamento?: string;
   } | null>(null);
+  const [clienteLiberadoSinal, setClienteLiberadoSinal] = useState<{
+    comandaId: number;
+    nome: string;
+    origem?: string;
+  } | null>(null);
+  const [filtroSalao, setFiltroSalao] = useState<'todas' | 'abertas' | 'encerradas'>('todas');
+  const comandasImpressasRef = useRef<Set<number>>(new Set());
 
   // Tela 4: Fechamento & Comprovante
   const [isModalFecharOpen, setIsModalFecharOpen] = useState(false);
@@ -338,8 +345,84 @@ export function Comandas() {
     onScan: handleBarcodeAction,
   });
 
+  const registrarLogTotem = async (
+    tipo_evento: string,
+    status: 'SUCESSO' | 'FALHA' | 'ALERTA',
+    mensagem: string,
+    extra?: { categoria?: 'TECNICO' | 'FINANCEIRO' | 'OPERACIONAL'; comanda_id?: number; codigo_lido?: string }
+  ) => {
+    try {
+      await api.post('/auditoria-eventos', {
+        categoria: extra?.categoria || 'TECNICO',
+        tipo_evento,
+        status,
+        comanda_id: extra?.comanda_id,
+        codigo_lido: extra?.codigo_lido,
+        mensagem,
+      });
+    } catch {
+      // Silencioso para não interromper o PDV
+    }
+  };
+
+  const imprimirComandaAutomatica = async (comandaId: number) => {
+    if (comandasImpressasRef.current.has(comandaId)) return;
+    comandasImpressasRef.current.add(comandaId);
+    try {
+      const res = await api.get(`/comandas/${comandaId}/comprovante-termico`);
+      const comp = res.data;
+      const itens = (comp.itens || []).map((it: any) => ({
+        nome: it.nome || `Item`,
+        quantidade: Number(it.quantidade || 1),
+        valorUnitario: Number(it.valor_unitario || 0),
+        subtotal: Number(it.subtotal || 0),
+      }));
+      const result = await imprimirCupomSilencioso({
+        lojaNome: comp.estabelecimento_nome || lojaNome,
+        comandaId,
+        clienteNome: comp.cliente_nome || `Comanda #${comandaId}`,
+        itens,
+        total: Number(comp.total || 0),
+        formaPagamento: comp.forma_pagamento || 'Carteira',
+        dataHora: comp.data_hora || new Date().toISOString(),
+      });
+      await registrarLogTotem(
+        'IMPRESSAO_COMANDA',
+        result.printedSilently || result.mocked ? 'SUCESSO' : 'ALERTA',
+        result.printedSilently
+          ? `Comanda #${comandaId} impressa automaticamente.`
+          : result.mocked
+          ? `Impressão automática registrada em modo simulação para comanda #${comandaId}.`
+          : `Impressora não conectada para impressão automática da comanda #${comandaId}.`,
+        { categoria: 'TECNICO', comanda_id: comandaId }
+      );
+    } catch (err: any) {
+      await registrarLogTotem(
+        'IMPRESSAO_COMANDA',
+        'FALHA',
+        `Falha ao imprimir comanda #${comandaId}: ${err?.message || 'erro desconhecido'}`,
+        { categoria: 'TECNICO', comanda_id: comandaId }
+      );
+    }
+  };
+
+  const acionarSinalVerdeLiberacao = (comandaId: number, nome: string, origem?: string) => {
+    setClienteLiberadoSinal({ comandaId, nome, origem });
+    window.setTimeout(() => {
+      setClienteLiberadoSinal((prev) => (prev?.comandaId === comandaId ? null : prev));
+    }, 10000);
+    imprimirComandaAutomatica(comandaId);
+  };
+
   useRealtimeEvents({
     onEvent: (ev) => {
+      if (ev.type === 'PAYMENT_UPDATE' && ev.data?.status === 'FECHADA' && ev.data?.comanda_id) {
+        acionarSinalVerdeLiberacao(
+          Number(ev.data.comanda_id),
+          ev.data.cliente_nome || `Comanda #${ev.data.comanda_id}`,
+          ev.data.origem
+        );
+      }
       if (ev.type === 'COMANDA_UPDATE' || ev.type === 'PAYMENT_UPDATE') {
         carregarDados();
       }
@@ -600,6 +683,8 @@ export function Comandas() {
         setComandaBalcaoAtiva(resCom.data);
         await carregarDetalhesClienteAtivo(resCom.data.cliente_id);
         setAbaAtiva('historico');
+      } else if (estavaPago && confirmado.comanda_id) {
+        acionarSinalVerdeLiberacao(confirmado.comanda_id, confirmado.cliente_nome, 'SMARTPHONE');
       }
       setSucessoFeedback(
         estavaPago
@@ -668,6 +753,11 @@ export function Comandas() {
         observacao: `Fechamento expresso via Crachá QR (${nomeOperador})`,
       });
       await carregarDados();
+      acionarSinalVerdeLiberacao(
+        comandaBalcaoAtiva.id,
+        comandaBalcaoAtiva.nome_cliente || `Comanda #${comandaBalcaoAtiva.id}`,
+        'TOTEM'
+      );
       setSucessoFeedback(`Comanda #${comandaBalcaoAtiva.id} quitada na Carteira por ${nomeOperador}!`);
       setTimeout(() => {
         setSucessoFeedback(null);
@@ -815,6 +905,31 @@ export function Comandas() {
             </button>
           </div>
         </header>
+
+        {/* SINALIZADOR DE LIBERAÇÃO (LUZ VERDE) */}
+        {clienteLiberadoSinal && (
+          <div className="mx-3 mt-2 px-4 py-3 rounded-2xl bg-emerald-500/25 border-2 border-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.35)] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-4 h-4 rounded-full bg-emerald-400 shadow-[0_0_16px_#34d399] animate-ping shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-black uppercase tracking-wider text-emerald-200">
+                  Cliente Liberado • Pagamento Confirmado
+                </div>
+                <div className="text-xs font-bold text-white truncate">
+                  #{clienteLiberadoSinal.comandaId} • {clienteLiberadoSinal.nome}
+                  {clienteLiberadoSinal.origem ? ` (${clienteLiberadoSinal.origem})` : ''}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setClienteLiberadoSinal(null)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold shrink-0 cursor-pointer"
+            >
+              OK
+            </button>
+          </div>
+        )}
 
         {/* FEEDBACK RÁPIDO */}
         {sucessoFeedback && (
@@ -1461,65 +1576,118 @@ export function Comandas() {
                   </div>
                 )}
 
-                <div className="shrink-0 flex items-center justify-between">
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                     <h3 className="text-xs font-black uppercase tracking-wider text-slate-200">
-                      Comandas Abertas no Salão ({comandasAbertas.length})
+                      Comandas do Salão ({comandasAbertas.length} abertas)
                     </h3>
                   </div>
-                  <span className="text-[10px] text-slate-400">
-                    Toque para selecionar ou bipe o cartão à esquerda
-                  </span>
+                  <div className="flex items-center gap-1 bg-[#181b25] border border-white/10 rounded-xl p-0.5 text-[10px] font-bold">
+                    {(['todas', 'abertas', 'encerradas'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFiltroSalao(f)}
+                        className={`px-2 py-1 rounded-lg capitalize transition cursor-pointer ${
+                          filtroSalao === f
+                            ? 'bg-[#10b981] text-[#022c22]'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-                  {comandasAbertas.length === 0 ? (
-                    <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-white/10 text-slate-500 gap-2">
-                      <QrCode size={28} className="text-slate-600" />
-                      <p className="text-xs font-semibold">Nenhuma comanda aberta no momento.</p>
-                      <p className="text-[11px] text-slate-500">
-                        Leia um QR Code ou informe o CPF/CIM à esquerda para abrir um atendimento.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-                      {comandasAbertas.map((c) => {
-                        const selecionada = comandaBalcaoAtiva?.id === c.id;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={async () => {
-                              setComandaBalcaoAtiva(c);
-                              setRetiranteSelecionado(null);
-                              await carregarDetalhesClienteAtivo(c.cliente_id);
-                            }}
-                            className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
-                              selecionada
-                                ? 'bg-emerald-500/15 border-emerald-400/60 shadow-[0_0_16px_rgba(16,185,129,0.16)]'
-                                : 'bg-[#181b25] border-white/10 hover:border-emerald-400/40'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate">
-                                {c.nome_cliente || `Comanda #${c.id}`}
+                  {(() => {
+                    const listaFiltrada = comandas
+                      .filter((c) => {
+                        if (filtroSalao === 'abertas') return c.status === 'ABERTA';
+                        if (filtroSalao === 'encerradas') return c.status === 'FECHADA';
+                        return c.status === 'ABERTA' || c.status === 'FECHADA';
+                      })
+                      .sort((a, b) => {
+                        if (a.status === b.status) return b.id - a.id;
+                        return a.status === 'ABERTA' ? -1 : 1;
+                      });
+
+                    if (listaFiltrada.length === 0) {
+                      return (
+                        <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-white/10 text-slate-500 gap-2">
+                          <QrCode size={28} className="text-slate-600" />
+                          <p className="text-xs font-semibold">Nenhuma comanda encontrada neste filtro.</p>
+                          <p className="text-[11px] text-slate-500">
+                            Leia um QR Code ou informe o CPF/CIM à esquerda para abrir um atendimento.
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+                        {listaFiltrada.map((c) => {
+                          const selecionada = comandaBalcaoAtiva?.id === c.id;
+                          const encerrada = c.status === 'FECHADA';
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={async () => {
+                                setComandaBalcaoAtiva(c);
+                                setRetiranteSelecionado(null);
+                                await carregarDetalhesClienteAtivo(c.cliente_id);
+                              }}
+                              className={`p-3 rounded-2xl border text-left transition flex items-center justify-between gap-2 cursor-pointer ${
+                                encerrada
+                                  ? 'bg-emerald-500/15 border-emerald-400/60 shadow-[0_0_16px_rgba(16,185,129,0.18)]'
+                                  : selecionada
+                                  ? 'bg-cyan-500/15 border-cyan-400/60 shadow-[0_0_16px_rgba(34,211,238,0.16)]'
+                                  : 'bg-[#181b25] border-white/10 hover:border-emerald-400/40'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                      encerrada
+                                        ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+                                        : 'bg-amber-400'
+                                    }`}
+                                  />
+                                  <span className="text-xs font-bold text-white truncate">
+                                    {c.nome_cliente || `Comanda #${c.id}`}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-300 font-mono truncate mt-0.5">
+                                  #{c.id} • {c.identificador_cartao || 'Sem cartão'} • {c.itens.reduce((acc, it) => acc + it.quantidade, 0)} un
+                                </div>
                               </div>
-                              <div className="text-[10px] text-slate-400 font-mono truncate">
-                                #{c.id} • {c.identificador_cartao || 'Sem cartão'} • {c.itens.reduce((acc, it) => acc + it.quantidade, 0)} un
+                              <div className="flex items-center gap-2 shrink-0">
+                                <div className="text-right">
+                                  <span className="text-xs font-black text-emerald-400 tabular-nums block">
+                                    R$ {(c.total || 0).toFixed(2).replace('.', ',')}
+                                  </span>
+                                  <span
+                                    className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                                      encerrada
+                                        ? 'bg-emerald-400 text-[#022c22]'
+                                        : 'bg-amber-500/20 text-amber-300'
+                                    }`}
+                                  >
+                                    {encerrada ? 'ENCERRADA' : 'ABERTA'}
+                                  </span>
+                                </div>
+                                <ArrowRight size={14} className="text-slate-400" />
                               </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-xs font-black text-emerald-400 tabular-nums">
-                                R$ {(c.total || 0).toFixed(2).replace('.', ',')}
-                              </span>
-                              <ArrowRight size={14} className="text-slate-400" />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
               </aside>
             </div>

@@ -28,6 +28,8 @@ from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente, CartaoFisico, VinculoCartaoCliente, StatusCartaoFisico
 from app.models.comanda import Comanda, ItemComanda
 from app.core.datetime_utils import utc_now
+from app.services.realtime_bus import realtime_bus
+from app.services.audit_log_service import registrar_evento_log
 
 router = APIRouter(prefix="/comandas", tags=["Comandas Eletrônicas & PDV Bar (SaaS)"])
 
@@ -541,7 +543,20 @@ async def quitar_comanda_cliente(
         observacao=obs,
         dados_cartao=dados.dados_cartao
     )
-    comanda_fechada = await servico.fechar_comanda(comanda.id, req_fechamento, usuario=usuario)
+    try:
+        comanda_fechada = await servico.fechar_comanda(comanda.id, req_fechamento, usuario=usuario)
+    except Exception as exc:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="FINANCEIRO",
+            tipo_evento="FECHAMENTO_SMARTPHONE",
+            status="FALHA",
+            operador_id=usuario.id,
+            cliente_id=cliente_id,
+            comanda_id=comanda.id,
+            mensagem=f"Falha ao quitar comanda #{comanda.id} pelo smartphone: {getattr(exc, 'detail', str(exc))}",
+        )
+        raise
 
     # Libera cartão se solicitado
     cartao_liberado = None
@@ -563,6 +578,29 @@ async def quitar_comanda_cliente(
                 vinc.cartao.status = StatusCartaoFisico.DISPONIVEL
                 cartao_liberado = vinc.cartao.codigo_identificador
         await db.commit()
+
+    await registrar_evento_log(
+        tenant_id=usuario.tenant_id,
+        categoria="FINANCEIRO",
+        tipo_evento="FECHAMENTO_SMARTPHONE",
+        status="SUCESSO",
+        operador_id=usuario.id,
+        cliente_id=cliente_id,
+        comanda_id=comanda.id,
+        mensagem=f"Comanda #{comanda.id} quitada pelo smartphone ({dados.forma_pagamento}).",
+    )
+    await realtime_bus.publish(
+        usuario.tenant_id,
+        "PAYMENT_UPDATE",
+        {
+            "comanda_id": comanda.id,
+            "cliente_id": cliente_id,
+            "cliente_nome": comanda.nome_cliente,
+            "status": "FECHADA",
+            "origem": "SMARTPHONE",
+            "forma_pagamento": dados.forma_pagamento,
+        },
+    )
 
     return {
         "sucesso": True,
@@ -596,8 +634,26 @@ async def _resolver_operador_por_qr(
     )
     op = res.scalars().first()
     if not op:
+        await registrar_evento_log(
+            tenant_id=usuario_logado.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="VALIDACAO_QR_OPERADOR",
+            status="FALHA",
+            operador_id=usuario_logado.id,
+            codigo_lido=codigo,
+            mensagem=f"Tentativa com crachá QR de operador inválido ou inativo ({codigo}).",
+        )
         raise HTTPException(status_code=403, detail="QR Code do operador inválido ou inativo.")
     if usuario_logado.tenant_id and op.tenant_id and op.tenant_id != usuario_logado.tenant_id:
+        await registrar_evento_log(
+            tenant_id=usuario_logado.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="VALIDACAO_QR_OPERADOR",
+            status="FALHA",
+            operador_id=usuario_logado.id,
+            codigo_lido=codigo,
+            mensagem=f"Crachá QR de operador ({codigo}) pertence a outro estabelecimento.",
+        )
         raise HTTPException(status_code=403, detail="QR Code do operador pertence a outro estabelecimento.")
     return op
 
@@ -611,7 +667,31 @@ async def adicionar_item_comanda(
     """Adiciona um produto à comanda debitando o saldo no Event Sourcing de Estoque com auditoria de operador."""
     operador_efetivo = await _resolver_operador_por_qr(db, usuario, dados.codigo_qr_operador)
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.adicionar_item(comanda_id, dados, operador_id=operador_efetivo.id)
+    try:
+        res_comanda = await servico.adicionar_item(comanda_id, dados, operador_id=operador_efetivo.id)
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="LANCAMENTO_ITEM",
+            status="SUCESSO",
+            operador_id=operador_efetivo.id,
+            comanda_id=comanda_id,
+            codigo_lido=dados.codigo_qr_operador,
+            mensagem=f"Lançado {dados.quantidade}x produto #{dados.produto_id} na comanda #{comanda_id}.",
+        )
+        return res_comanda
+    except Exception as exc:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="LANCAMENTO_ITEM",
+            status="FALHA",
+            operador_id=operador_efetivo.id,
+            comanda_id=comanda_id,
+            codigo_lido=dados.codigo_qr_operador,
+            mensagem=f"Falha ao lançar produto #{dados.produto_id} na comanda #{comanda_id}: {getattr(exc, 'detail', str(exc))}",
+        )
+        raise
 
 @router.delete("/{comanda_id}/itens/{item_id}", response_model=ComandaResponse)
 async def remover_item_comanda(
@@ -640,7 +720,44 @@ async def fechar_comanda(
         db, usuario, dados.codigo_qr_operador if dados else None
     )
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.fechar_comanda(comanda_id, dados, usuario=operador_efetivo)
+    try:
+        comanda_fechada = await servico.fechar_comanda(comanda_id, dados, usuario=operador_efetivo)
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="FINANCEIRO",
+            tipo_evento="FECHAMENTO_COMANDA",
+            status="SUCESSO",
+            operador_id=operador_efetivo.id,
+            cliente_id=comanda_fechada.cliente_id,
+            comanda_id=comanda_fechada.id,
+            codigo_lido=dados.codigo_qr_operador if dados else None,
+            mensagem=f"Comanda #{comanda_fechada.id} fechada ({comanda_fechada.forma_pagamento}).",
+        )
+        await realtime_bus.publish(
+            usuario.tenant_id,
+            "PAYMENT_UPDATE",
+            {
+                "comanda_id": comanda_fechada.id,
+                "cliente_id": comanda_fechada.cliente_id,
+                "cliente_nome": comanda_fechada.nome_cliente,
+                "status": "FECHADA",
+                "origem": "TOTEM",
+                "forma_pagamento": comanda_fechada.forma_pagamento,
+            },
+        )
+        return comanda_fechada
+    except Exception as exc:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="FINANCEIRO",
+            tipo_evento="FECHAMENTO_COMANDA",
+            status="FALHA",
+            operador_id=operador_efetivo.id,
+            comanda_id=comanda_id,
+            codigo_lido=dados.codigo_qr_operador if dados else None,
+            mensagem=f"Falha ao fechar comanda #{comanda_id}: {getattr(exc, 'detail', str(exc))}",
+        )
+        raise
 
 @router.get("/{comanda_id}/comprovante-termico", response_model=ComprovanteTermicoResponse)
 async def obter_comprovante_termico(

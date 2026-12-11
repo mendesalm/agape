@@ -26,12 +26,27 @@ interface TransacaoAudit {
   quantidade?: number;
 }
 
+interface LogEventoAudit {
+  id: number;
+  criado_em: string;
+  categoria: string;
+  tipo_evento: string;
+  status: 'SUCESSO' | 'FALHA' | 'ALERTA';
+  operador_id?: number;
+  cliente_id?: number;
+  comanda_id?: number;
+  codigo_lido?: string;
+  mensagem: string;
+}
+
 export const Auditoria: React.FC = () => {
   const navigate = useNavigate();
   const [transacoes, setTransacoes] = useState<TransacaoAudit[]>([]);
+  const [logsEventos, setLogsEventos] = useState<LogEventoAudit[]>([]);
   const [loading, setLoading] = useState(true);
   const [termoBusca, setTermoBusca] = useState('');
-  const [contextoAba, setContextoAba] = useState<'ESTOQUE' | 'CAIXA'>('ESTOQUE');
+  const [contextoAba, setContextoAba] = useState<'ESTOQUE' | 'CAIXA' | 'LOGS'>('ESTOQUE');
+  const [filtroLogStatus, setFiltroLogStatus] = useState<'TODOS' | 'FALHA' | 'SUCESSO'>('TODOS');
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'VENDAS' | 'PERDAS' | 'ENTRADAS'>('TODOS');
   const [isModalOcorrencia, setIsModalOcorrencia] = useState(false);
   const [novaOcorrenciaDesc, setNovaOcorrenciaDesc] = useState('');
@@ -43,18 +58,30 @@ export const Auditoria: React.FC = () => {
   const carregarAuditoria = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/financeiro/auditoria').catch(() => ({ data: [] }));
-      if (Array.isArray(res.data)) {
-        setTransacoes(res.data);
-      } else {
-        setTransacoes([]);
-      }
+      const [res, resLogs] = await Promise.all([
+        api.get('/financeiro/auditoria').catch(() => ({ data: [] })),
+        api.get('/auditoria-eventos').catch(() => ({ data: [] })),
+      ]);
+      setTransacoes(Array.isArray(res.data) ? res.data : []);
+      setLogsEventos(Array.isArray(resLogs.data) ? resLogs.data : []);
     } catch (err) {
       console.error("Erro ao carregar auditoria", err);
     } finally {
       setLoading(false);
     }
   };
+
+  const logsFiltrados = logsEventos.filter((l) => {
+    const matchStatus = filtroLogStatus === 'TODOS' || l.status === filtroLogStatus;
+    const q = termoBusca.toLowerCase();
+    const matchBusca =
+      !q ||
+      l.mensagem.toLowerCase().includes(q) ||
+      l.tipo_evento.toLowerCase().includes(q) ||
+      (l.codigo_lido || '').toLowerCase().includes(q);
+    return matchStatus && matchBusca;
+  });
+  const countFalhasLogs = logsEventos.filter((l) => l.status === 'FALHA').length;
 
   const transacoesFiltradas = transacoes.filter(t => {
     const matchBusca = 
@@ -119,34 +146,51 @@ export const Auditoria: React.FC = () => {
       {/* ============================================================== */}
       {/* 2. SELETOR SEGMENTADO (ESTOQUE & PERDAS VS CAIXA DO BAR)       */}
       {/* ============================================================== */}
-      <nav className="relative z-10 grid grid-cols-2 p-1 rounded-2xl bg-white/[0.05] backdrop-blur-xl border border-white/10 gap-1 my-2 text-xs font-semibold">
+      <nav className="relative z-10 grid grid-cols-3 p-1 rounded-2xl bg-white/[0.05] backdrop-blur-xl border border-white/10 gap-1 my-2 text-xs font-semibold">
         <button 
           onClick={() => setContextoAba('ESTOQUE')}
-          className={`py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition-all ${
+          className={`py-2 px-2 sm:px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
             contextoAba === 'ESTOQUE'
               ? 'bg-gradient-to-r from-emerald-500/25 to-teal-500/20 text-emerald-300 border border-emerald-400/30 shadow-sm font-bold'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <ShieldCheck size={16} />
-          <span>Estoque & Perdas</span>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-[10px] font-bold text-emerald-300">
+          <ShieldCheck size={15} />
+          <span className="truncate">Estoque</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-[10px] font-bold text-emerald-300">
             {transacoes.length}
           </span>
         </button>
 
         <button 
           onClick={() => setContextoAba('CAIXA')}
-          className={`py-2 px-3 rounded-xl flex items-center justify-center gap-2 transition-all ${
+          className={`py-2 px-2 sm:px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
             contextoAba === 'CAIXA'
               ? 'bg-gradient-to-r from-amber-500/25 to-yellow-500/20 text-amber-300 border border-amber-400/30 shadow-sm font-bold'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <FileText size={16} />
-          <span>Caixa do Bar</span>
-          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-slate-300">
+          <FileText size={15} />
+          <span className="truncate">Caixa</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-slate-300">
             {countVendas}
+          </span>
+        </button>
+
+        <button 
+          onClick={() => setContextoAba('LOGS')}
+          className={`py-2 px-2 sm:px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all ${
+            contextoAba === 'LOGS'
+              ? 'bg-gradient-to-r from-cyan-500/25 to-blue-500/20 text-cyan-300 border border-cyan-400/30 shadow-sm font-bold'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <AlertTriangle size={15} />
+          <span className="truncate">Logs Totem</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            countFalhasLogs > 0 ? 'bg-rose-500/30 text-rose-300' : 'bg-white/10 text-slate-300'
+          }`}>
+            {logsEventos.length}
           </span>
         </button>
       </nav>
@@ -218,7 +262,74 @@ export const Auditoria: React.FC = () => {
       {/* 4. FEED DE AUDITORIA INTELIGENTE (CARDS GLASSMORPHISM)         */}
       {/* ============================================================== */}
       <main className="relative z-10 flex-1 flex flex-col justify-start gap-2.5 my-2 overflow-y-auto max-h-[380px] scrollbar-thin scrollbar-thumb-slate-800">
-        {loading ? (
+        {contextoAba === 'LOGS' ? (
+          <>
+            <div className="flex items-center gap-1.5 pb-1">
+              {(['TODOS', 'FALHA', 'SUCESSO'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setFiltroLogStatus(st)}
+                  className={`px-3 py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+                    filtroLogStatus === st
+                      ? st === 'FALHA'
+                        ? 'bg-rose-500/25 border border-rose-400/50 text-rose-300'
+                        : 'bg-cyan-500/25 border border-cyan-400/50 text-cyan-200'
+                      : 'bg-white/5 border border-white/10 text-slate-400'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            {loading ? (
+              <div className="p-12 text-center text-slate-400 font-mono text-xs animate-pulse">
+                Sincronizando logs de eventos...
+              </div>
+            ) : logsFiltrados.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-xs">
+                Nenhum log de evento registrado para este filtro.
+              </div>
+            ) : (
+              logsFiltrados.map((log) => (
+                <article
+                  key={log.id}
+                  className={`rounded-2xl p-3 border text-xs flex items-start justify-between gap-3 ${
+                    log.status === 'FALHA'
+                      ? 'bg-rose-950/30 border-rose-500/40'
+                      : log.status === 'ALERTA'
+                      ? 'bg-amber-950/30 border-amber-500/40'
+                      : 'bg-white/[0.04] border-white/10'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                          log.status === 'FALHA'
+                            ? 'bg-rose-500/25 text-rose-300'
+                            : log.status === 'ALERTA'
+                            ? 'bg-amber-500/25 text-amber-300'
+                            : 'bg-emerald-500/25 text-emerald-300'
+                        }`}
+                      >
+                        {log.status}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-cyan-300">{log.tipo_evento}</span>
+                      <span className="text-[10px] text-slate-400">{log.categoria}</span>
+                    </div>
+                    <p className="text-xs text-slate-200 leading-snug">{log.mensagem}</p>
+                    <div className="text-[10px] text-slate-500 font-mono">
+                      {new Date(log.criado_em).toLocaleString('pt-BR')}
+                      {log.comanda_id ? ` • Comanda #${log.comanda_id}` : ''}
+                      {log.codigo_lido ? ` • Código: ${log.codigo_lido}` : ''}
+                    </div>
+                  </div>
+                </article>
+              ))
+            )}
+          </>
+        ) : loading ? (
           <div className="p-12 text-center text-slate-400 font-mono text-xs animate-pulse">
             Sincronizando trilha de auditoria...
           </div>

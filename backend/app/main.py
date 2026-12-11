@@ -25,6 +25,7 @@ from app.api.routers.metagob_router import router as metagob_router
 from app.api.routers.catalogo_mestre_router import router as catalogo_mestre_router
 from app.api.routers.realtime_router import router as realtime_router
 from app.api.routers.pre_pedido_router import router as pre_pedido_router
+from app.api.routers.log_evento_router import router as log_evento_router
 from app.services.realtime_bus import realtime_bus
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -148,6 +149,7 @@ app.include_router(metagob_router)
 app.include_router(catalogo_mestre_router)
 app.include_router(realtime_router)
 app.include_router(pre_pedido_router)
+app.include_router(log_evento_router)
 
 @app.get("/", tags=["Healthcheck"])
 async def root():

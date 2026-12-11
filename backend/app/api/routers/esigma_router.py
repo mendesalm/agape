@@ -16,6 +16,7 @@ from app.models.cliente import Cliente, CarteiraCliente
 from app.models.estabelecimento import Estabelecimento, ModoOperacao
 from app.models.comanda import Comanda, StatusComanda
 from loguru import logger
+from app.services.audit_log_service import registrar_evento_log
 
 router = APIRouter(prefix="/esigma", tags=["Integração Nativa e-Sigma (lojas_db)"])
 
@@ -534,8 +535,26 @@ async def validar_qr_operador(
     )
     op = res.scalars().first()
     if not op:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="VALIDACAO_QR_OPERADOR",
+            status="FALHA",
+            operador_id=usuario.id,
+            codigo_lido=codigo,
+            mensagem=f"Crachá QR de operador não encontrado ou inativo ({codigo}).",
+        )
         raise HTTPException(status_code=404, detail="Crachá QR de operador não encontrado ou inativo.")
     if usuario.tenant_id and op.tenant_id and op.tenant_id != usuario.tenant_id:
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="VALIDACAO_QR_OPERADOR",
+            status="FALHA",
+            operador_id=usuario.id,
+            codigo_lido=codigo,
+            mensagem=f"Crachá QR de operador ({codigo}) pertence a outro estabelecimento.",
+        )
         raise HTTPException(status_code=403, detail="Operador não pertence a este estabelecimento.")
     return ValidarQrOperadorResponse(
         id=op.id,
