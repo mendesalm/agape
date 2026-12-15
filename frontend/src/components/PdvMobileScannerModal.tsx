@@ -415,11 +415,32 @@ export const PdvMobileScannerModal: React.FC<PdvMobileScannerModalProps> = ({
   /**
    * Estorna / Anula o último item bipado diretamente da tela do leitor
    */
+  const executarDeleteComSupervisor = async (itemId: number) => {
+    if (!comandaAtiva) return null;
+    try {
+      return await api.delete(`/comandas/${comandaAtiva.id}/itens/${itemId}`);
+    } catch (err: any) {
+      if (err.response?.status === 403) {
+        const codigoSpv = window.prompt(
+          'Cancelamento de item já lançado exige autorização de Supervisor (SPV).\nInforme ou bipe o código QR do Supervisor (ex: T33-SPV-...):'
+        );
+        if (!codigoSpv || !codigoSpv.trim()) {
+          throw err;
+        }
+        return await api.delete(`/comandas/${comandaAtiva.id}/itens/${itemId}`, {
+          params: { codigo_qr_supervisor: codigoSpv.trim() },
+        });
+      }
+      throw err;
+    }
+  };
+
   const handleAnularUltimoBipado = async () => {
     if (!comandaAtiva || !ultimoItemBipado) return;
     setCarregandoAcao(true);
     try {
-      const res = await api.delete(`/comandas/${comandaAtiva.id}/itens/${ultimoItemBipado.id}`);
+      const res = await executarDeleteComSupervisor(ultimoItemBipado.id);
+      if (!res) return;
       setComandaAtiva(res.data);
       setUltimoItemBipado(null);
       dispararFeedback(true);
@@ -442,7 +463,8 @@ export const PdvMobileScannerModal: React.FC<PdvMobileScannerModalProps> = ({
     if (!comandaAtiva) return;
     setCarregandoAcao(true);
     try {
-      const res = await api.delete(`/comandas/${comandaAtiva.id}/itens/${itemId}`);
+      const res = await executarDeleteComSupervisor(itemId);
+      if (!res) return;
       setComandaAtiva(res.data);
       dispararFeedback(true);
       if (aoAtualizarDadosGerais) aoAtualizarDadosGerais();

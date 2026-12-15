@@ -700,12 +700,54 @@ async def remover_item_comanda(
     comanda_id: int,
     item_id: int,
     quantidade: Optional[int] = Query(None, gt=0, description="Quantidade a devolver (omitir para devolver todo o item)"),
+    codigo_qr_supervisor: Optional[str] = Query(None, max_length=64, description="QR Code do Supervisor (SPV) autorizador"),
     db: AsyncSession = Depends(obter_sessao),
     usuario: Usuario = Depends(obter_usuario_logado)
 ):
-    """Remove ou devolve parcialmente um item não consumido em comanda aberta e estorna o estoque de gôndola."""
+    """Remove ou devolve parcialmente um item não consumido em comanda aberta (exige autorização de Supervisor SPV) e estorna o estoque de gôndola."""
+    supervisor = await _resolver_operador_por_qr(db, usuario, codigo_qr_supervisor)
+    if (supervisor.cargo or "").upper() not in ("SUPERADMIN", "WEBMASTER"):
+        await registrar_evento_log(
+            tenant_id=usuario.tenant_id,
+            categoria="OPERACIONAL",
+            tipo_evento="CANCELAMENTO_ITEM_COMANDA",
+            status="FALHA",
+            operador_id=supervisor.id,
+            comanda_id=comanda_id,
+            codigo_lido=codigo_qr_supervisor.strip() if codigo_qr_supervisor else None,
+            mensagem=f"Tentativa de cancelamento/devolução do item #{item_id} sem autorização de Supervisor (cargo: {supervisor.cargo}).",
+            detalhes={
+                "item_id": item_id,
+                "quantidade_solicitada": quantidade,
+                "solicitante_id": usuario.id,
+                "cargo_encontrado": supervisor.cargo,
+            },
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Autorização de Supervisor (SPV) obrigatória para cancelar ou devolver item já lançado na comanda.",
+        )
+
     servico = ComandaService(db, usuario.tenant_id)
-    return await servico.remover_item(comanda_id, item_id, operador_id=usuario.id, quantidade=quantidade)
+    comanda_atualizada = await servico.remover_item(comanda_id, item_id, operador_id=supervisor.id, quantidade=quantidade)
+    await registrar_evento_log(
+        tenant_id=usuario.tenant_id,
+        categoria="OPERACIONAL",
+        tipo_evento="CANCELAMENTO_ITEM_COMANDA",
+        status="SUCESSO",
+        operador_id=supervisor.id,
+        comanda_id=comanda_id,
+        codigo_lido=codigo_qr_supervisor.strip() if codigo_qr_supervisor else None,
+        mensagem=f"Cancelamento/devolução do item #{item_id} autorizada por {supervisor.nome} ({supervisor.cargo}).",
+        detalhes={
+            "item_id": item_id,
+            "quantidade_devolvida": quantidade if quantidade is not None else "TOTAL",
+            "supervisor_id": supervisor.id,
+            "supervisor_nome": supervisor.nome,
+            "solicitante_id": usuario.id,
+        },
+    )
+    return comanda_atualizada
 
 @router.patch("/{comanda_id}/fechar", response_model=ComandaResponse)
 async def fechar_comanda(

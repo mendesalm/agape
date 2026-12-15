@@ -161,6 +161,12 @@ export function Comandas() {
   const [devolverCodigoCartao, setDevolverCodigoCartao] = useState('');
   const [isModalGeradorLoteOpen, setIsModalGeradorLoteOpen] = useState(false);
 
+  // Devolução / Cancelamento de item lançado (exige Supervisor SPV)
+  const [modalDevolucao, setModalDevolucao] = useState<{ item: ItemComanda; quantidade: number } | null>(null);
+  const [codigoSupervisorDevolucao, setCodigoSupervisorDevolucao] = useState('');
+  const [erroDevolucaoSpv, setErroDevolucaoSpv] = useState<string | null>(null);
+  const isUsuarioSupervisor = ['SUPERADMIN', 'WEBMASTER'].includes((userObj?.cargo || '').toUpperCase());
+
   const inputCartaoRef = useRef<HTMLInputElement>(null);
   const ultimoBipOperadorFechamentoRef = useRef<{ code: string; at: number } | null>(null);
 
@@ -243,6 +249,11 @@ export function Comandas() {
     }
 
     if (action.kind === 'OPERATOR_ACTION') {
+      if (modalDevolucao) {
+        setCodigoSupervisorDevolucao(action.code);
+        await confirmarDevolucaoComSupervisor(action.code);
+        return;
+      }
       try {
         const resOp = await api.post('/esigma/operadores/validar-qr', { codigo_qr: action.code });
         const operador = resOp.data as { id: number; nome: string; cargo: string; codigo_qr_operador: string };
@@ -812,23 +823,45 @@ export function Comandas() {
     }
   };
 
-  const devolverItemComanda = async (item: ItemComanda, quantidade?: number) => {
+  const devolverItemComanda = (item: ItemComanda, quantidade?: number) => {
     if (!comandaBalcaoAtiva || comandaBalcaoAtiva.status !== 'ABERTA') return;
+    const qtdInicial = quantidade && quantidade > 0 && quantidade <= item.quantidade ? quantidade : item.quantidade;
+    setErroDevolucaoSpv(null);
+    setCodigoSupervisorDevolucao('');
+    setModalDevolucao({ item, quantidade: qtdInicial });
+  };
+
+  const confirmarDevolucaoComSupervisor = async (codigoQrOverride?: string) => {
+    if (!modalDevolucao || !comandaBalcaoAtiva) return;
+    const codigoQr = (codigoQrOverride ?? codigoSupervisorDevolucao).trim();
+    if (!codigoQr && !isUsuarioSupervisor) {
+      setErroDevolucaoSpv('Bipe o crachá QR do Supervisor (SPV) ou informe o código.');
+      return;
+    }
+
+    const { item, quantidade } = modalDevolucao;
     const nomeItem = item.produto_nome || getProduto(item.produto_id)?.nome || `Item #${item.produto_id}`;
-    const qtdLabel = quantidade && quantidade < item.quantidade ? `${quantidade}x` : `${item.quantidade}x (total)`;
-    if (!window.confirm(`Confirmar devolução de ${qtdLabel} "${nomeItem}" para a gôndola?`)) return;
+    const qtdLabel = quantidade < item.quantidade ? `${quantidade}x` : `${item.quantidade}x (total)`;
 
     try {
+      setErroDevolucaoSpv(null);
       setEstornandoItemId(item.id);
-      const res = await api.delete(`/comandas/${comandaBalcaoAtiva.id}/itens/${item.id}`, {
-        params: quantidade ? { quantidade } : undefined,
-      });
+      const params: Record<string, any> = {};
+      if (quantidade < item.quantidade) {
+        params.quantidade = quantidade;
+      }
+      if (codigoQr) {
+        params.codigo_qr_supervisor = codigoQr;
+      }
+      const res = await api.delete(`/comandas/${comandaBalcaoAtiva.id}/itens/${item.id}`, { params });
       setComandaBalcaoAtiva(res.data);
+      setModalDevolucao(null);
+      setCodigoSupervisorDevolucao('');
       await carregarDados();
-      setSucessoFeedback(`Devolução de ${qtdLabel} ${nomeItem} registrada e estoque estornado!`);
+      setSucessoFeedback(`Devolução de ${qtdLabel} ${nomeItem} autorizada e estoque estornado!`);
       setTimeout(() => setSucessoFeedback(null), 3500);
     } catch (err: any) {
-      alert(err.response?.data?.detail || 'Erro ao devolver item da comanda.');
+      setErroDevolucaoSpv(err.response?.data?.detail || 'Autorização de Supervisor negada ou inválida.');
     } finally {
       setEstornandoItemId(null);
     }
@@ -2667,6 +2700,136 @@ export function Comandas() {
           }
           subtitulo="Aponte a câmera para o QR Code ou código de barras"
         />
+      )}
+
+      {/* MODAL DEVOLUÇÃO / CANCELAMENTO COM SUPERVISOR (SPV) */}
+      {modalDevolucao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-[#0d161b] p-6 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  Autorização de Supervisor (SPV)
+                </span>
+                <h3 className="mt-2 text-lg font-bold text-white">
+                  Devolver / Cancelar Item Lançado
+                </h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  {modalDevolucao.item.produto_nome ||
+                    getProduto(modalDevolucao.item.produto_id)?.nome ||
+                    `Item #${modalDevolucao.item.produto_id}`}{' '}
+                  — Lançado: <strong className="text-slate-200">{modalDevolucao.item.quantidade}x</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalDevolucao(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mb-4 rounded-xl border border-white/10 bg-black/30 p-4">
+              <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Quantidade a devolver para a gôndola
+              </label>
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModalDevolucao((prev) =>
+                      prev ? { ...prev, quantidade: Math.max(1, prev.quantidade - 1) } : null
+                    )
+                  }
+                  disabled={modalDevolucao.quantidade <= 1}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-lg font-bold text-white hover:bg-white/10 disabled:opacity-40"
+                >
+                  −
+                </button>
+                <div className="text-center">
+                  <div className="text-2xl font-extrabold text-amber-400">
+                    {modalDevolucao.quantidade}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {modalDevolucao.quantidade === modalDevolucao.item.quantidade
+                      ? 'Devolução total (remove o item)'
+                      : `Permanecerão ${modalDevolucao.item.quantidade - modalDevolucao.quantidade}x na comanda`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModalDevolucao((prev) =>
+                      prev
+                        ? { ...prev, quantidade: Math.min(prev.item.quantidade, prev.quantidade + 1) }
+                        : null
+                    )
+                  }
+                  disabled={modalDevolucao.quantidade >= modalDevolucao.item.quantidade}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-lg font-bold text-white hover:bg-white/10 disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Crachá QR do Supervisor (SPV-*)
+              </label>
+              <input
+                type="text"
+                value={codigoSupervisorDevolucao}
+                onChange={(e) => setCodigoSupervisorDevolucao(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    confirmarDevolucaoComSupervisor();
+                  }
+                }}
+                placeholder="Bipe o crachá SPV-* no leitor ou digite..."
+                className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                {isUsuarioSupervisor
+                  ? 'Você está logado como Supervisor e pode confirmar diretamente ou bipar outro crachá SPV.'
+                  : 'O leitor externo autoriza automaticamente ao bipar o crachá SPV-*.'}
+              </p>
+            </div>
+
+            {erroDevolucaoSpv && (
+              <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                {erroDevolucaoSpv}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setModalDevolucao(null)}
+                className="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  estornandoItemId === modalDevolucao.item.id ||
+                  (!isUsuarioSupervisor && !codigoSupervisorDevolucao.trim())
+                }
+                onClick={() => confirmarDevolucaoComSupervisor()}
+                className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                {estornandoItemId === modalDevolucao.item.id
+                  ? 'Estornando...'
+                  : isUsuarioSupervisor && !codigoSupervisorDevolucao.trim()
+                  ? 'Confirmar (Supervisor Logado)'
+                  : 'Autorizar e Devolver'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL FECHAR COMANDA (TELA 4) */}
