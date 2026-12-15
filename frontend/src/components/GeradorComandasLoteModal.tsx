@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
-import { Download, Printer, QrCode, RefreshCw, Sparkles, Tag, X } from 'lucide-react';
+import { Download, Image as ImageIcon, Printer, QrCode, RefreshCw, Sparkles, Tag, X } from 'lucide-react';
 import { api } from '../services/api';
 
 interface CartaoLoteItem {
@@ -26,6 +26,8 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
   const [loteRecente, setLoteRecente] = useState<CartaoLoteItem[] | null>(null);
   const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'80x50' | '50x30' | '40x30'>('80x50');
+  const [incluirLogo, setIncluirLogo] = useState<boolean>(true);
+  const [logoUrl, setLogoUrl] = useState<string>('/logo-comanda-taverna.png');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -77,6 +79,24 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
     }
   };
 
+  const logoAbsoluto =
+    logoUrl.startsWith('data:') || logoUrl.startsWith('http')
+      ? logoUrl
+      : `${typeof window !== 'undefined' ? window.location.origin : ''}${logoUrl}`;
+
+  const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setLogoUrl(reader.result);
+        setIncluirLogo(true);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleImprimirFolhaA4 = () => {
     const area = document.getElementById('lote-qr-print-area');
     if (!area) return;
@@ -115,17 +135,21 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
                   : 'padding: 6mm 4mm;'
               }
               display: flex;
-              flex-direction: column;
+              flex-direction: ${isPvc80x50 && incluirLogo ? 'row' : 'column'};
               align-items: center;
-              justify-content: center;
+              justify-content: ${isPvc80x50 && incluirLogo ? 'space-between' : 'center'};
+              gap: ${isPvc80x50 && incluirLogo ? '3mm' : '0'};
               text-align: center;
               break-inside: avoid;
               page-break-inside: avoid;
             }
-            .brand { font-size: ${isPvc80x50 ? '8.5pt' : '8pt'}; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 2mm; text-transform: uppercase; }
-            ${isPvc80x50 ? '.card svg { width: 26mm !important; height: 26mm !important; }' : ''}
-            .code { font-size: ${isPvc80x50 ? '12pt' : '11pt'}; font-weight: 800; font-family: monospace; margin-top: 2mm; color: #0f172a; }
-            .hint { font-size: 7pt; color: #64748b; margin-top: 1mm; }
+            .logo-box { display: ${incluirLogo ? 'flex' : 'none'}; align-items: center; justify-content: center; flex-shrink: 0; }
+            .logo-img { max-height: ${isPvc80x50 ? '38mm' : '12mm'}; max-width: ${isPvc80x50 ? '30mm' : '12mm'}; object-fit: contain; }
+            .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+            .brand { font-size: ${isPvc80x50 ? '8pt' : '8pt'}; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 1.5mm; text-transform: uppercase; }
+            ${isPvc80x50 ? '.card svg { width: 27mm !important; height: 27mm !important; }' : ''}
+            .code { font-size: ${isPvc80x50 ? '11.5pt' : '11pt'}; font-weight: 800; font-family: monospace; margin-top: 1.5mm; color: #0f172a; }
+            .hint { font-size: 7pt; color: #64748b; margin-top: 0.8mm; }
           </style>
         </head>
         <body>
@@ -187,19 +211,24 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             .card {
               width: ${largura - 2}mm;
               height: ${altura - 2}mm;
+              padding: ${is80x50 ? '2mm 3mm' : '0'};
               display: flex;
-              flex-direction: column;
+              flex-direction: ${is80x50 && incluirLogo ? 'row' : 'column'};
               align-items: center;
-              justify-content: center;
+              justify-content: ${is80x50 && incluirLogo ? 'space-between' : 'center'};
+              gap: ${is80x50 && incluirLogo ? '2.5mm' : '0'};
               text-align: center;
               page-break-after: always;
               break-after: page;
               overflow: hidden;
             }
             .card:last-child { page-break-after: auto; break-after: auto; }
-            .brand { font-size: ${is80x50 ? '8.5pt' : '6pt'}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1.5mm; }
-            .card svg { width: ${is80x50 ? '28mm' : '15mm'} !important; height: ${is80x50 ? '28mm' : '15mm'} !important; }
-            .code { font-size: ${is80x50 ? '11.5pt' : '8.5pt'}; font-weight: 800; font-family: monospace; margin-top: 1.5mm; }
+            .logo-box { display: ${is80x50 && incluirLogo ? 'flex' : 'none'}; align-items: center; justify-content: center; flex-shrink: 0; }
+            .logo-img { max-height: 38mm; max-width: 30mm; object-fit: contain; }
+            .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+            .brand { font-size: ${is80x50 ? '8pt' : '6pt'}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1mm; }
+            .card svg { width: ${is80x50 ? '27mm' : '15mm'} !important; height: ${is80x50 ? '27mm' : '15mm'} !important; }
+            .code { font-size: ${is80x50 ? '11pt' : '8.5pt'}; font-weight: 800; font-family: monospace; margin-top: 1mm; }
             .hint { display: ${is80x50 ? 'block' : 'none'}; font-size: 7pt; color: #475569; margin-top: 0.5mm; }
           </style>
         </head>
@@ -329,6 +358,20 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={incluirLogo}
+                onChange={(e) => setIncluirLogo(e.target.checked)}
+                className="accent-emerald-400"
+              />
+              Incluir Logo
+            </label>
+            <label className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer">
+              <ImageIcon size={13} className="text-amber-300" />
+              Trocar Logo
+              <input type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+            </label>
             <button
               type="button"
               onClick={carregarExistentes}
@@ -389,43 +432,61 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               Nenhuma comanda genérica cadastrada ainda. Informe a quantidade acima e clique em <strong>Gerar Novo Lote</strong>.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+            <div className={`grid gap-3 ${tamanhoEtiqueta === '80x50' && incluirLogo ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4 md:grid-cols-5'}`}>
               {listaParaExibir.map((c) => (
                 <div
                   key={c.id}
-                  className="rounded-2xl bg-white text-slate-900 p-3 flex flex-col items-center justify-center text-center shadow"
+                  className={`rounded-2xl bg-white text-slate-900 p-3 flex items-center justify-center shadow ${
+                    tamanhoEtiqueta === '80x50' && incluirLogo ? 'flex-row gap-3 text-center' : 'flex-col text-center'
+                  }`}
                 >
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                    E-Sigma Taverna
-                  </span>
-                  <QRCode value={c.codigo_identificador} size={88} level="M" />
-                  <span className="mt-2 font-mono font-black text-xs text-slate-900">
-                    {c.codigo_identificador}
-                  </span>
-                  <span
-                    className={`mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${
-                      c.status === 'DISPONIVEL'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : c.status === 'EM_USO'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-rose-100 text-rose-800'
-                    }`}
-                  >
-                    {c.status}
-                  </span>
+                  {incluirLogo && (
+                    <img
+                      src={logoUrl}
+                      alt="Logo Comanda"
+                      className={tamanhoEtiqueta === '80x50' ? 'h-24 w-20 object-contain shrink-0' : 'h-8 w-8 object-contain mb-1'}
+                    />
+                  )}
+                  <div className="flex flex-col items-center">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      E-Sigma Taverna
+                    </span>
+                    <QRCode value={c.codigo_identificador} size={84} level="M" />
+                    <span className="mt-1.5 font-mono font-black text-xs text-slate-900">
+                      {c.codigo_identificador}
+                    </span>
+                    <span
+                      className={`mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                        c.status === 'DISPONIVEL'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : c.status === 'EM_USO'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Área oculta formatada para impressão A4 limpa */}
+          {/* Área oculta formatada para impressão A4 / Niimbot limpa */}
           <div id="lote-qr-print-area" className="hidden">
             {listaParaExibir.map((c) => (
               <div key={`print-${c.id}`} className="card">
-                <div className="brand">E-Sigma Taverna</div>
-                <QRCode value={c.codigo_identificador} size={110} level="M" />
-                <div className="code">{c.codigo_identificador}</div>
-                <div className="hint">Comanda Reutilizável</div>
+                {incluirLogo && (
+                  <div className="logo-box">
+                    <img src={logoAbsoluto} alt="Logo Taverna" className="logo-img" />
+                  </div>
+                )}
+                <div className="qr-col">
+                  <div className="brand">E-Sigma Taverna</div>
+                  <QRCode value={c.codigo_identificador} size={110} level="M" />
+                  <div className="code">{c.codigo_identificador}</div>
+                  <div className="hint">Comanda Reutilizável</div>
+                </div>
               </div>
             ))}
           </div>
