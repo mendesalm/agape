@@ -476,7 +476,7 @@ async def listar_comandas_genericas(
     usuario_atual: Usuario = Depends(obter_usuario_logado),
     db: AsyncSession = Depends(obter_sessao),
 ):
-    """Lista as comandas genéricas (cartões coringa) cadastradas na loja."""
+    """Lista as comandas genéricas (cartões coringa) cadastradas na loja, migrando códigos legados sem trigrama."""
     stmt = select(CartaoFisico).where(CartaoFisico.tenant_id == usuario_atual.tenant_id)
     if status_filtro:
         try:
@@ -487,6 +487,40 @@ async def listar_comandas_genericas(
 
     res = await db.execute(stmt.order_by(CartaoFisico.id.asc()))
     cartoes = res.scalars().all()
+
+    if usuario_atual.tenant_id and cartoes:
+        res_est = await db.execute(select(Estabelecimento).where(Estabelecimento.id == usuario_atual.tenant_id))
+        est = res_est.scalars().first()
+        trigrama = resolver_trigrama_estabelecimento(est, usuario_atual.tenant_id)
+        if est and not est.trigrama:
+            est.trigrama = trigrama
+
+        migrados = False
+        for c in cartoes:
+            tri_existente, tipo_existente, _ = extrair_trigrama_codigo(c.codigo_identificador or "")
+            if not tri_existente and tipo_existente in ("CMD", "USR"):
+                novo_codigo = f"{trigrama}-{c.codigo_identificador.strip().upper()}"
+                res_dup = await db.execute(
+                    select(CartaoFisico.id).where(CartaoFisico.codigo_identificador == novo_codigo)
+                )
+                if not res_dup.scalars().first():
+                    codigo_antigo = c.codigo_identificador
+                    c.codigo_identificador = novo_codigo
+                    db.add(c)
+                    res_com = await db.execute(
+                        select(Comanda).where(
+                            Comanda.tenant_id == usuario_atual.tenant_id,
+                            Comanda.identificador_cartao == codigo_antigo,
+                        )
+                    )
+                    for com in res_com.scalars().all():
+                        com.identificador_cartao = novo_codigo
+                        db.add(com)
+                    migrados = True
+        if migrados:
+            await db.commit()
+            for c in cartoes:
+                await db.refresh(c)
     return [
         CartaoLoteItemResponse(
             id=c.id,

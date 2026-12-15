@@ -10,7 +10,7 @@ import secrets
 from app.core.database import obter_sessao
 from app.api.dependencias import obter_usuario_logado
 from app.core.security import obter_hash_senha
-from app.core.qr_utils import extrair_referencia_qr_cliente, resolver_trigrama_estabelecimento
+from app.core.qr_utils import extrair_referencia_qr_cliente, extrair_trigrama_codigo, resolver_trigrama_estabelecimento
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente
 from app.models.estabelecimento import Estabelecimento, ModoOperacao
@@ -420,7 +420,8 @@ async def listar_operadores_agape(
     trigrama = await _obter_trigrama_tenant(db, usuario.tenant_id)
     alterado = False
     for op in operadores:
-        if not op.codigo_qr_operador:
+        tri_op, _, _ = extrair_trigrama_codigo(op.codigo_qr_operador or "")
+        if not op.codigo_qr_operador or not tri_op:
             op.codigo_qr_operador = _gerar_codigo_qr_operador(trigrama, op.cargo)
             db.add(op)
             alterado = True
