@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { Download, Image as ImageIcon, Printer, QrCode, RefreshCw, Sparkles, Tag, X } from 'lucide-react';
 import { api } from '../services/api';
+import { PREFIXOS_COMANDA_ENUM, type PrefixoComandaEnum } from '../services/barcodeRouter';
 
 interface CartaoLoteItem {
   id: number;
@@ -20,7 +21,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   onClose,
 }) => {
   const [quantidade, setQuantidade] = useState<number>(50);
-  const [prefixo, setPrefixo] = useState<string>('CMD');
+  const [prefixo, setPrefixo] = useState<PrefixoComandaEnum>('CMD');
   const [gerando, setGerando] = useState<boolean>(false);
   const [carregando, setCarregando] = useState<boolean>(false);
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
@@ -289,15 +290,18 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
         <form onSubmit={handleGerarLote} className="p-4 sm:p-5 border-b border-white/10 space-y-3 bg-[#101521]">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">Prefixo</label>
-              <input
-                type="text"
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Prefixo (Enum)</label>
+              <select
                 value={prefixo}
-                onChange={(e) => setPrefixo(e.target.value.toUpperCase())}
-                maxLength={12}
-                placeholder="CMD"
-                className="w-full px-3 py-2 rounded-xl bg-[#181f30] border border-white/10 text-xs font-mono text-white"
-              />
+                onChange={(e) => setPrefixo(e.target.value as PrefixoComandaEnum)}
+                className="w-full px-3 py-2 rounded-xl bg-[#181f30] border border-white/10 text-xs font-mono text-white focus:outline-none focus:border-cyan-400/50"
+              >
+                {PREFIXOS_COMANDA_ENUM.map((item) => (
+                  <option key={item.value} value={item.value} className="bg-[#0f131c]">
+                    {item.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

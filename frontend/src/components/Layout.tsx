@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   ChevronRight,
   User,
+  Users,
   Package,
   PanelLeftClose,
   PanelLeftOpen
@@ -75,6 +76,9 @@ export function Layout() {
     }
     if (path.includes('/auditoria')) {
       return { trail: ['Hub', 'Gerência', 'Administrativo', 'Auditoria'], backTo: '/app/gerencia/administrativo' };
+    }
+    if (path.includes('/equipe')) {
+      return { trail: ['Hub', 'Gerência', 'Equipe & Crachás QR'], backTo: '/app/gerencia' };
     }
     if (path.includes('/comandas')) {
       return { trail: ['Hub', 'Operação', 'Comandas & PDV'], backTo: '/app' };
@@ -271,6 +275,21 @@ export function Layout() {
               >
                 <FileSearch size={16} />
                 <span>Auditoria e Compliance</span>
+              </NavLink>
+
+              <NavLink
+                to="/app/equipe"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center space-x-3 px-3 py-2 rounded-xl transition-all font-medium text-xs ${
+                    isActive
+                      ? 'bg-amber-500/15 text-amber-400 border-l-2 border-amber-500 font-semibold'
+                      : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                  }`
+                }
+              >
+                <Users size={16} />
+                <span>Equipe & Crachás QR</span>
               </NavLink>
             </div>
           )}

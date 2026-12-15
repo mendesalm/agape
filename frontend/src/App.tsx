@@ -21,6 +21,9 @@ const Instancias = lazy(() => import('./pages/Instancias').then((m) => ({ defaul
 const CatalogoGlobalAdmin = lazy(() =>
   import('./pages/CatalogoGlobalAdmin').then((m) => ({ default: m.CatalogoGlobalAdmin }))
 );
+const EquipeTaverna = lazy(() =>
+  import('./pages/EquipeTaverna').then((m) => ({ default: m.EquipeTaverna }))
+);
 
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const token = localStorage.getItem('bipfy_token') || localStorage.getItem('barix_token');
@@ -67,6 +70,7 @@ export default function App() {
             <Route path="cliente" element={<PortalCliente />} />
             <Route path="portal-cliente" element={<PortalCliente />} />
             <Route path="auditoria" element={<Auditoria />} />
+            <Route path="equipe" element={<EquipeTaverna />} />
             <Route path="instancias" element={<Instancias />} />
             <Route path="catalogo-global" element={<CatalogoGlobalAdmin />} />
             <Route path="catalogo-mestre" element={<CatalogoGlobalAdmin />} />

@@ -1,3 +1,13 @@
+export const PREFIXOS_COMANDA_ENUM = [
+  { value: 'CMD', label: 'CMD — Comanda Genérica (Padrão)' },
+  { value: 'TAVERNA', label: 'TAVERNA — Cartão Taverna 33' },
+  { value: 'USR', label: 'USR — Credencial de Usuário' },
+  { value: 'BARIX', label: 'BARIX — Cartão Barix' },
+  { value: 'BIPFY', label: 'BIPFY — Cartão BipFy' },
+] as const;
+
+export type PrefixoComandaEnum = (typeof PREFIXOS_COMANDA_ENUM)[number]['value'];
+
 export type BarcodeAction =
   | { kind: 'CLIENT_OR_COMANDA'; raw: string; code: string }
   | { kind: 'OPERATOR_ACTION'; raw: string; code: string }
@@ -46,8 +56,11 @@ export function parseBarcode(rawInput: string): BarcodeAction {
     upper.startsWith('USR-') ||
     upper.startsWith('AGAPE:') ||
     upper.startsWith('TAVERNA:') ||
+    upper.startsWith('TAVERNA-') ||
     upper.startsWith('BIPFY:') ||
-    upper.startsWith('BARIX:')
+    upper.startsWith('BIPFY-') ||
+    upper.startsWith('BARIX:') ||
+    upper.startsWith('BARIX-')
   ) {
     return { kind: 'CLIENT_OR_COMANDA', raw, code: raw };
   }
