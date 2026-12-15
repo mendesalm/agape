@@ -25,7 +25,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [carregando, setCarregando] = useState<boolean>(false);
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
   const [loteRecente, setLoteRecente] = useState<CartaoLoteItem[] | null>(null);
-  const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'50x30' | '40x30'>('50x30');
+  const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'80x50' | '50x30' | '40x30'>('80x50');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -86,6 +86,8 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
       return;
     }
 
+    const isPvc80x50 = tamanhoEtiqueta === '80x50';
+
     win.document.write(`
       <!doctype html>
       <html lang="pt-BR">
@@ -98,13 +100,20 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             body { margin: 0; color: #0f172a; background: #fff; }
             .grid {
               display: grid;
-              grid-template-columns: repeat(4, 1fr);
-              gap: 8mm;
+              ${
+                isPvc80x50
+                  ? 'grid-template-columns: repeat(2, 80mm); gap: 5mm 12mm; justify-content: center;'
+                  : 'grid-template-columns: repeat(4, 1fr); gap: 8mm;'
+              }
             }
             .card {
               border: 1px dashed #64748b;
               border-radius: 6px;
-              padding: 6mm 4mm;
+              ${
+                isPvc80x50
+                  ? 'width: 80mm; height: 50mm; padding: 3mm 4mm;'
+                  : 'padding: 6mm 4mm;'
+              }
               display: flex;
               flex-direction: column;
               align-items: center;
@@ -113,8 +122,9 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               break-inside: avoid;
               page-break-inside: avoid;
             }
-            .brand { font-size: 8pt; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 3mm; text-transform: uppercase; }
-            .code { font-size: 11pt; font-weight: 800; font-family: monospace; margin-top: 3mm; color: #0f172a; }
+            .brand { font-size: ${isPvc80x50 ? '8.5pt' : '8pt'}; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 2mm; text-transform: uppercase; }
+            ${isPvc80x50 ? '.card svg { width: 26mm !important; height: 26mm !important; }' : ''}
+            .code { font-size: ${isPvc80x50 ? '12pt' : '11pt'}; font-weight: 800; font-family: monospace; margin-top: 2mm; color: #0f172a; }
             .hint { font-size: 7pt; color: #64748b; margin-top: 1mm; }
           </style>
         </head>
@@ -160,14 +170,16 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
       alert('Permita pop-ups para gerar o PDF de etiquetas Niimbot.');
       return;
     }
-    const [largura, altura] = tamanhoEtiqueta === '40x30' ? [40, 30] : [50, 30];
+    const [largura, altura] =
+      tamanhoEtiqueta === '80x50' ? [80, 50] : tamanhoEtiqueta === '40x30' ? [40, 30] : [50, 30];
+    const is80x50 = tamanhoEtiqueta === '80x50';
 
     win.document.write(`
       <!doctype html>
       <html lang="pt-BR">
         <head>
           <meta charset="utf-8" />
-          <title>Etiquetas NIIMBOT B2 Pro (${tamanhoEtiqueta}mm)</title>
+          <title>Etiquetas NIIMBOT (${tamanhoEtiqueta}mm)</title>
           <style>
             @page { size: ${largura}mm ${altura}mm; margin: 1mm; }
             * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
@@ -185,10 +197,10 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               overflow: hidden;
             }
             .card:last-child { page-break-after: auto; break-after: auto; }
-            .brand { font-size: 6pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1mm; }
-            .card svg { width: 15mm !important; height: 15mm !important; }
-            .code { font-size: 8.5pt; font-weight: 800; font-family: monospace; margin-top: 1mm; }
-            .hint { display: none; }
+            .brand { font-size: ${is80x50 ? '8.5pt' : '6pt'}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1.5mm; }
+            .card svg { width: ${is80x50 ? '28mm' : '15mm'} !important; height: ${is80x50 ? '28mm' : '15mm'} !important; }
+            .code { font-size: ${is80x50 ? '11.5pt' : '8.5pt'}; font-weight: 800; font-family: monospace; margin-top: 1.5mm; }
+            .hint { display: ${is80x50 ? 'block' : 'none'}; font-size: 7pt; color: #475569; margin-top: 0.5mm; }
           </style>
         </head>
         <body>
@@ -339,10 +351,11 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             <div className="flex items-center rounded-xl bg-white/5 border border-white/10 overflow-hidden">
               <select
                 value={tamanhoEtiqueta}
-                onChange={(e) => setTamanhoEtiqueta(e.target.value as '50x30' | '40x30')}
+                onChange={(e) => setTamanhoEtiqueta(e.target.value as '80x50' | '50x30' | '40x30')}
                 className="bg-transparent px-2 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none"
-                title="Tamanho do rolo de etiqueta Niimbot B2 Pro"
+                title="Tamanho da etiqueta (A4 ou Niimbot)"
               >
+                <option value="80x50" className="bg-[#0f131c]">80×50mm (PVC)</option>
                 <option value="50x30" className="bg-[#0f131c]">50×30mm</option>
                 <option value="40x30" className="bg-[#0f131c]">40×30mm</option>
               </select>
