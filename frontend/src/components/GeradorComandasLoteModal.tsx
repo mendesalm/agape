@@ -25,7 +25,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [carregando, setCarregando] = useState<boolean>(false);
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
   const [loteRecente, setLoteRecente] = useState<CartaoLoteItem[] | null>(null);
-  const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'80x50' | '50x30' | '40x30'>('80x50');
+  const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'50x80' | '80x50' | '50x30' | '40x30'>('50x80');
   const [incluirLogo, setIncluirLogo] = useState<boolean>(true);
   const [logoUrl, setLogoUrl] = useState<string>('/logo-comanda-taverna.png');
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -106,7 +106,8 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
       return;
     }
 
-    const isPvc80x50 = tamanhoEtiqueta === '80x50';
+    const isPvcRetrato = tamanhoEtiqueta === '50x80';
+    const isPvcPaisagem = tamanhoEtiqueta === '80x50';
 
     win.document.write(`
       <!doctype html>
@@ -121,7 +122,9 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             .grid {
               display: grid;
               ${
-                isPvc80x50
+                isPvcRetrato
+                  ? 'grid-template-columns: repeat(3, 50mm); gap: 6mm 12mm; justify-content: center;'
+                  : isPvcPaisagem
                   ? 'grid-template-columns: repeat(2, 80mm); gap: 5mm 12mm; justify-content: center;'
                   : 'grid-template-columns: repeat(4, 1fr); gap: 8mm;'
               }
@@ -130,25 +133,27 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               border: 1px dashed #64748b;
               border-radius: 6px;
               ${
-                isPvc80x50
+                isPvcRetrato
+                  ? 'width: 50mm; height: 80mm; padding: 3.5mm 3mm;'
+                  : isPvcPaisagem
                   ? 'width: 80mm; height: 50mm; padding: 3mm 4mm;'
                   : 'padding: 6mm 4mm;'
               }
               display: flex;
-              flex-direction: ${isPvc80x50 && incluirLogo ? 'row' : 'column'};
+              flex-direction: ${isPvcPaisagem && incluirLogo ? 'row' : 'column'};
               align-items: center;
-              justify-content: ${isPvc80x50 && incluirLogo ? 'space-between' : 'center'};
-              gap: ${isPvc80x50 && incluirLogo ? '3mm' : '0'};
+              justify-content: ${isPvcRetrato && incluirLogo ? 'space-between' : isPvcPaisagem && incluirLogo ? 'space-between' : 'center'};
+              gap: ${isPvcPaisagem && incluirLogo ? '3mm' : isPvcRetrato ? '1.5mm' : '0'};
               text-align: center;
               break-inside: avoid;
               page-break-inside: avoid;
             }
             .logo-box { display: ${incluirLogo ? 'flex' : 'none'}; align-items: center; justify-content: center; flex-shrink: 0; }
-            .logo-img { max-height: ${isPvc80x50 ? '38mm' : '12mm'}; max-width: ${isPvc80x50 ? '30mm' : '12mm'}; object-fit: contain; }
+            .logo-img { max-height: ${isPvcRetrato ? '26mm' : isPvcPaisagem ? '38mm' : '12mm'}; max-width: ${isPvcRetrato ? '34mm' : isPvcPaisagem ? '30mm' : '12mm'}; object-fit: contain; }
             .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
-            .brand { font-size: ${isPvc80x50 ? '8pt' : '8pt'}; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 1.5mm; text-transform: uppercase; }
-            ${isPvc80x50 ? '.card svg { width: 27mm !important; height: 27mm !important; }' : ''}
-            .code { font-size: ${isPvc80x50 ? '11.5pt' : '11pt'}; font-weight: 800; font-family: monospace; margin-top: 1.5mm; color: #0f172a; }
+            .brand { font-size: 8pt; font-weight: 700; letter-spacing: 0.08em; color: #475569; margin-bottom: 1.5mm; text-transform: uppercase; }
+            ${isPvcRetrato ? '.card svg { width: 28mm !important; height: 28mm !important; }' : isPvcPaisagem ? '.card svg { width: 27mm !important; height: 27mm !important; }' : ''}
+            .code { font-size: ${isPvcRetrato || isPvcPaisagem ? '11.5pt' : '11pt'}; font-weight: 800; font-family: monospace; margin-top: 1.5mm; color: #0f172a; }
             .hint { font-size: 7pt; color: #64748b; margin-top: 0.8mm; }
           </style>
         </head>
@@ -195,8 +200,16 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
       return;
     }
     const [largura, altura] =
-      tamanhoEtiqueta === '80x50' ? [80, 50] : tamanhoEtiqueta === '40x30' ? [40, 30] : [50, 30];
+      tamanhoEtiqueta === '50x80'
+        ? [50, 80]
+        : tamanhoEtiqueta === '80x50'
+        ? [80, 50]
+        : tamanhoEtiqueta === '40x30'
+        ? [40, 30]
+        : [50, 30];
+    const is50x80 = tamanhoEtiqueta === '50x80';
     const is80x50 = tamanhoEtiqueta === '80x50';
+    const isPvcGrande = is50x80 || is80x50;
 
     win.document.write(`
       <!doctype html>
@@ -211,25 +224,25 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             .card {
               width: ${largura - 2}mm;
               height: ${altura - 2}mm;
-              padding: ${is80x50 ? '2mm 3mm' : '0'};
+              padding: ${isPvcGrande ? '2.5mm' : '0'};
               display: flex;
               flex-direction: ${is80x50 && incluirLogo ? 'row' : 'column'};
               align-items: center;
-              justify-content: ${is80x50 && incluirLogo ? 'space-between' : 'center'};
-              gap: ${is80x50 && incluirLogo ? '2.5mm' : '0'};
+              justify-content: ${isPvcGrande && incluirLogo ? 'space-between' : 'center'};
+              gap: ${is80x50 && incluirLogo ? '2.5mm' : is50x80 ? '1.5mm' : '0'};
               text-align: center;
               page-break-after: always;
               break-after: page;
               overflow: hidden;
             }
             .card:last-child { page-break-after: auto; break-after: auto; }
-            .logo-box { display: ${is80x50 && incluirLogo ? 'flex' : 'none'}; align-items: center; justify-content: center; flex-shrink: 0; }
-            .logo-img { max-height: 38mm; max-width: 30mm; object-fit: contain; }
+            .logo-box { display: ${isPvcGrande && incluirLogo ? 'flex' : 'none'}; align-items: center; justify-content: center; flex-shrink: 0; }
+            .logo-img { max-height: ${is50x80 ? '26mm' : '38mm'}; max-width: ${is50x80 ? '34mm' : '30mm'}; object-fit: contain; }
             .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
-            .brand { font-size: ${is80x50 ? '8pt' : '6pt'}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1mm; }
-            .card svg { width: ${is80x50 ? '27mm' : '15mm'} !important; height: ${is80x50 ? '27mm' : '15mm'} !important; }
-            .code { font-size: ${is80x50 ? '11pt' : '8.5pt'}; font-weight: 800; font-family: monospace; margin-top: 1mm; }
-            .hint { display: ${is80x50 ? 'block' : 'none'}; font-size: 7pt; color: #475569; margin-top: 0.5mm; }
+            .brand { font-size: ${isPvcGrande ? '8pt' : '6pt'}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 1mm; }
+            .card svg { width: ${is50x80 ? '28mm' : is80x50 ? '27mm' : '15mm'} !important; height: ${is50x80 ? '28mm' : is80x50 ? '27mm' : '15mm'} !important; }
+            .code { font-size: ${isPvcGrande ? '11pt' : '8.5pt'}; font-weight: 800; font-family: monospace; margin-top: 1mm; }
+            .hint { display: ${isPvcGrande ? 'block' : 'none'}; font-size: 7pt; color: #475569; margin-top: 0.5mm; }
           </style>
         </head>
         <body>
@@ -394,11 +407,12 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
             <div className="flex items-center rounded-xl bg-white/5 border border-white/10 overflow-hidden">
               <select
                 value={tamanhoEtiqueta}
-                onChange={(e) => setTamanhoEtiqueta(e.target.value as '80x50' | '50x30' | '40x30')}
+                onChange={(e) => setTamanhoEtiqueta(e.target.value as '50x80' | '80x50' | '50x30' | '40x30')}
                 className="bg-transparent px-2 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none"
                 title="Tamanho da etiqueta (A4 ou Niimbot)"
               >
-                <option value="80x50" className="bg-[#0f131c]">80×50mm (PVC)</option>
+                <option value="50x80" className="bg-[#0f131c]">50×80mm (PVC Retrato)</option>
+                <option value="80x50" className="bg-[#0f131c]">80×50mm (PVC Paisagem)</option>
                 <option value="50x30" className="bg-[#0f131c]">50×30mm</option>
                 <option value="40x30" className="bg-[#0f131c]">40×30mm</option>
               </select>
@@ -444,7 +458,13 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
                     <img
                       src={logoUrl}
                       alt="Logo Comanda"
-                      className={tamanhoEtiqueta === '80x50' ? 'h-24 w-20 object-contain shrink-0' : 'h-8 w-8 object-contain mb-1'}
+                      className={
+                        tamanhoEtiqueta === '50x80'
+                          ? 'h-20 w-20 object-contain mb-1.5 shrink-0'
+                          : tamanhoEtiqueta === '80x50'
+                          ? 'h-24 w-20 object-contain shrink-0'
+                          : 'h-8 w-8 object-contain mb-1'
+                      }
                     />
                   )}
                   <div className="flex flex-col items-center">
