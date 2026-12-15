@@ -15,11 +15,12 @@ interface UseBarcodeScannerOptions {
  */
 export function useBarcodeScanner({
   enabled = true,
-  maxInterKeyMs = 55,
+  maxInterKeyMs = 140,
   minLength = 4,
   onScan,
 }: UseBarcodeScannerOptions) {
   const bufferRef = useRef('');
+  const fastCountRef = useRef(0);
   const lastKeyTimeRef = useRef(0);
   const lastDispatchedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const onScanRef = useRef(onScan);
@@ -41,11 +42,30 @@ export function useBarcodeScanner({
 
       if (e.key === 'Enter') {
         const codigo = bufferRef.current.trim();
+        const fastCount = fastCountRef.current;
         bufferRef.current = '';
-        if (codigo.length >= minLength && delta <= maxInterKeyMs * 2) {
-          if (isInput) e.preventDefault();
+        fastCountRef.current = 0;
+
+        // Exige sequência rápida contínua quando o foco está em um input para não bloquear digitação humana
+        const isScannerBurst =
+          codigo.length >= minLength &&
+          delta <= maxInterKeyMs * 2 &&
+          (!isInput || fastCount >= minLength - 1);
+
+        if (isScannerBurst) {
+          if (isInput) {
+            e.preventDefault();
+            // Limpa o texto que o leitor acabou de injetar no input focado
+            if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+              const nativeSetter = Object.getOwnPropertyDescriptor(
+                Object.getPrototypeOf(target),
+                'value'
+              )?.set;
+              nativeSetter?.call(target, '');
+              target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
           const nowMs = Date.now();
-          // Debounce contra leitura dupla acidental no mesmo segundo
           if (
             lastDispatchedRef.current.code === codigo &&
             nowMs - lastDispatchedRef.current.at < 700
@@ -60,10 +80,11 @@ export function useBarcodeScanner({
 
       if (e.key.length === 1) {
         if (delta > maxInterKeyMs) {
-          // Se o usuário está digitando devagar dentro de um input, não captura como scanner
-          bufferRef.current = isInput ? '' : e.key;
+          bufferRef.current = e.key;
+          fastCountRef.current = 0;
         } else {
           bufferRef.current += e.key;
+          fastCountRef.current += 1;
         }
         lastKeyTimeRef.current = now;
       }

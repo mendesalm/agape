@@ -7,7 +7,7 @@ export type PrefixoComandaEnum = (typeof PREFIXOS_COMANDA_ENUM)[number]['value']
 
 export type BarcodeAction =
   | { kind: 'CLIENT_OR_COMANDA'; raw: string; code: string; trigrama?: string }
-  | { kind: 'OPERATOR_ACTION'; raw: string; code: string; trigrama?: string }
+  | { kind: 'OPERATOR_ACTION'; role: 'OPR' | 'SPV'; raw: string; code: string; trigrama?: string }
   | { kind: 'PRE_ORDER'; raw: string; code: string; trigrama?: string }
   | { kind: 'PRODUCT'; raw: string; code: string; trigrama?: string }
   | { kind: 'ADMIN_ACTION'; raw: string; action: 'MENU' | 'ESTOQUE' | 'REIMPRIMIR' | 'UNKNOWN'; trigrama?: string }
@@ -63,7 +63,13 @@ export function parseBarcode(rawInput: string): BarcodeAction {
 
   // 2. Crachá do Operador / Supervisor (OPR-*, SPV-* ou [TRI]-OPR-*, [TRI]-SPV-*)
   if (tipo === 'OPR' || tipo === 'SPV') {
-    return { kind: 'OPERATOR_ACTION', raw, code: raw, trigrama };
+    return {
+      kind: 'OPERATOR_ACTION',
+      role: tipo === 'SPV' ? 'SPV' : 'OPR',
+      raw,
+      code: raw,
+      trigrama,
+    };
   }
 
   // 3. Pré-Pedido Smartphone (PED-* ou [TRI]-PED-*)

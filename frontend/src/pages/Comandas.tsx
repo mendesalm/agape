@@ -25,6 +25,7 @@ import {
   ClipboardList,
   Lock,
   Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import { LeitorQrCameraModal } from '../components/LeitorQrCameraModal';
 import { ProdutoGlassThumb } from '../components/ProdutoGlassThumb';
@@ -33,7 +34,7 @@ import { ComprovanteTermicoModal, type DadosComprovante } from '../components/Co
 import { GeradorComandasLoteModal } from '../components/GeradorComandasLoteModal';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
-import type { BarcodeAction } from '../services/barcodeRouter';
+import { parseBarcode, type BarcodeAction } from '../services/barcodeRouter';
 import { getRuntimeConfig } from '../config/runtimeProfile';
 import { emitirFeedbackBip } from '../services/cameraScannerService';
 import { imprimirCupomSilencioso } from '../services/printerService';
@@ -91,6 +92,12 @@ export function Comandas() {
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [loading, setLoading] = useState(true);
   const [sucessoFeedback, setSucessoFeedback] = useState<string | null>(null);
+  const [erroFeedback, setErroFeedback] = useState<string | null>(null);
+
+  const notificarErro = (msg: string) => {
+    setErroFeedback(msg);
+    setTimeout(() => setErroFeedback(null), 4000);
+  };
 
   // Cliente / Comanda ativa
   const [cartaoClienteInput, setCartaoClienteInput] = useState('');
@@ -243,12 +250,13 @@ export function Comandas() {
         );
         setTimeout(() => setSucessoFeedback(null), 5000);
       } catch (err: any) {
-        alert(err.response?.data?.detail || 'Pré-pedido não encontrado ou expirado.');
+        notificarErro(err.response?.data?.detail || 'Pré-pedido não encontrado ou expirado.');
       }
       return;
     }
 
     if (action.kind === 'OPERATOR_ACTION') {
+      const papelLabel = action.role === 'SPV' ? 'Supervisor' : 'Operador';
       if (modalDevolucao) {
         setCodigoSupervisorDevolucao(action.code);
         await confirmarDevolucaoComSupervisor(action.code);
@@ -272,7 +280,7 @@ export function Comandas() {
 
         // Caso B: Bandeja com itens + sem cliente -> orienta bipar cliente
         if (totalItensBandeja > 0 && !comandaBalcaoAtiva) {
-          setSucessoFeedback(`Operador ${operador.nome}: bipe agora o QR do Cliente para lançar.`);
+          setSucessoFeedback(`${papelLabel} ${operador.nome}: bipe agora o QR do Cliente para lançar.`);
           setTimeout(() => setSucessoFeedback(null), 4000);
           setAbaAtiva('comanda');
           return;
@@ -295,16 +303,16 @@ export function Comandas() {
           ultimoBipOperadorFechamentoRef.current = { code: operador.codigo_qr_operador, at: agora };
           setAbaAtiva('fechamento');
           setSucessoFeedback(
-            `Operador ${operador.nome}: escolha o pagamento ou bipe o crachá novamente para quitar na Carteira.`
+            `${papelLabel} ${operador.nome}: escolha o pagamento ou bipe o crachá novamente para quitar na Carteira.`
           );
           setTimeout(() => setSucessoFeedback(null), 4500);
           return;
         }
 
-        setSucessoFeedback(`Operador ${operador.nome} validado! Bipe um cliente ou produto para iniciar.`);
+        setSucessoFeedback(`${papelLabel} ${operador.nome} validado! Bipe um cliente ou produto para iniciar.`);
         setTimeout(() => setSucessoFeedback(null), 3000);
       } catch (err: any) {
-        alert(err.response?.data?.detail || 'Crachá QR de operador inválido ou desativado.');
+        notificarErro(err.response?.data?.detail || `Crachá QR de ${papelLabel.toLowerCase()} inválido ou desativado.`);
       }
       return;
     }
@@ -321,7 +329,7 @@ export function Comandas() {
           }
         }
       } catch {
-        alert(`Produto com código "${action.code}" não encontrado.`);
+        notificarErro(`Produto com código "${action.code}" não encontrado.`);
       }
       return;
     }
@@ -519,6 +527,14 @@ export function Comandas() {
     const termo = (codigoForcado || cartaoClienteInput).trim();
     if (!termo) return;
 
+    // Garante que códigos OPR-*, SPV-*, PED-*, ADM-* ou de Produto digitados/bipados no input sigam o roteador
+    const parsed = parseBarcode(termo);
+    if (parsed.kind !== 'CLIENT_OR_COMANDA' && parsed.kind !== 'UNKNOWN') {
+      setCartaoClienteInput('');
+      await handleBarcodeAction(parsed);
+      return;
+    }
+
     try {
       const res = await api.post('/comandas/identificar-cartao', { identificador_cartao: termo });
       setComandaBalcaoAtiva(res.data);
@@ -682,8 +698,13 @@ export function Comandas() {
     if (!limpo) return;
 
     if (cameraContexto === 'cartao') {
-      setCartaoClienteInput(limpo);
-      await handleIdentificarClienteBalcao(undefined, limpo);
+      const parsed = parseBarcode(limpo);
+      if (parsed.kind !== 'CLIENT_OR_COMANDA' && parsed.kind !== 'UNKNOWN') {
+        await handleBarcodeAction(parsed);
+      } else {
+        setCartaoClienteInput(limpo);
+        await handleIdentificarClienteBalcao(undefined, limpo);
+      }
     } else if (cameraContexto === 'cad_cartao') {
       setCadCartaoGenerico(limpo);
     } else if (cameraContexto === 'cad_doc') {
@@ -693,15 +714,20 @@ export function Comandas() {
           : [...prev, { tipo: 'DOCUMENTO_QR', rotulo: `Doc QR (${limpo.slice(0, 10)})`, codigo: limpo }]
       );
     } else if (cameraContexto === 'produto') {
-      try {
-        const res = await api.get(`/produtos/codigo/${encodeURIComponent(limpo)}`);
-        if (res.data?.id) {
-          alterarBandeja(res.data.id, 1);
-          setSucessoFeedback(`+1 ${res.data.nome} adicionado à bandeja!`);
-          setTimeout(() => setSucessoFeedback(null), 2500);
+      const parsed = parseBarcode(limpo);
+      if (parsed.kind !== 'UNKNOWN') {
+        await handleBarcodeAction(parsed);
+      } else {
+        try {
+          const res = await api.get(`/produtos/codigo/${encodeURIComponent(limpo)}`);
+          if (res.data?.id) {
+            alterarBandeja(res.data.id, 1);
+            setSucessoFeedback(`+1 ${res.data.nome} adicionado à bandeja!`);
+            setTimeout(() => setSucessoFeedback(null), 2500);
+          }
+        } catch {
+          notificarErro(`Produto com código "${limpo}" não encontrado.`);
         }
-      } catch {
-        alert(`Produto com código "${limpo}" não encontrado.`);
       }
     }
   };
@@ -1011,6 +1037,12 @@ export function Comandas() {
           <div className="mx-3 mt-2 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
             <span className="truncate">{sucessoFeedback}</span>
+          </div>
+        )}
+        {erroFeedback && (
+          <div className="mx-3 mt-2 px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+            <AlertTriangle size={15} className="text-rose-400 shrink-0" />
+            <span className="truncate">{erroFeedback}</span>
           </div>
         )}
 
@@ -1831,6 +1863,61 @@ export function Comandas() {
                   )}
                 </div>
 
+                {/* LISTA PRIORITÁRIA DA BANDEJA (RETRATO / MOBILE) */}
+                {totalItensBandeja > 0 && (
+                  <div className="shrink-0 lg:hidden rounded-2xl bg-[#0d161b] border border-emerald-400/45 p-2.5 space-y-2 shadow-[0_0_20px_rgba(16,185,129,0.15)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShoppingBag size={14} className="text-emerald-400" />
+                        <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                          Itens na Bandeja ({totalItensBandeja})
+                        </span>
+                      </div>
+                      <span className="text-xs font-black text-emerald-400">
+                        R$ {totalValorBandeja.toFixed(2).replace('.', ',')}
+                      </span>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                      {Object.entries(bandeja).map(([prodIdStr, qtd]) => {
+                        const prod = getProduto(Number(prodIdStr));
+                        if (!prod) return null;
+                        return (
+                          <div
+                            key={prod.id}
+                            className="flex items-center justify-between gap-2 rounded-xl bg-[#181b25] border border-white/10 px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white truncate">{prod.nome}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {qtd}x R$ {Number(prod.preco_venda || 0).toFixed(2).replace('.', ',')}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => alterarBandeja(prod.id, -1)}
+                                className="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-500/30 text-white font-black text-xs flex items-center justify-center"
+                              >
+                                −
+                              </button>
+                              <span className="w-6 text-center text-xs font-black text-emerald-300">
+                                {qtd}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => alterarBandeja(prod.id, 1)}
+                                className="w-7 h-7 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 font-black text-xs flex items-center justify-center"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* BUSCA + BOTÃO LIMPAR + SCANNER */}
                 <div className="shrink-0 flex items-stretch gap-2">
                   <div className="relative flex-1">
@@ -2068,7 +2155,7 @@ export function Comandas() {
               </div>
 
               {/* COLUNA ESQUERDA (SPLIT-SCREEN TABLET PAISAGEM / DESKTOP): BANDEJA & COMANDA FIXA */}
-              <aside className="hidden lg:flex lg:order-1 w-80 xl:w-96 shrink-0 flex-col bg-[#0a0e17] border border-white/10 rounded-2xl p-3.5 gap-3 min-h-0">
+              <aside className={`hidden lg:flex lg:order-1 w-80 xl:w-96 shrink-0 flex-col bg-[#0a0e17] rounded-2xl p-3.5 gap-3 min-h-0 border ${totalItensBandeja > 0 ? 'border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.12)]' : 'border-white/10'}`}>
                 <div className="shrink-0 p-3 rounded-xl bg-[#181b25] border border-white/10 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-black text-white truncate">
