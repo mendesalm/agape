@@ -493,7 +493,14 @@ async def listar_comandas_genericas(
         est = res_est.scalars().first()
         trigrama = resolver_trigrama_estabelecimento(est, usuario_atual.tenant_id)
         if est and not est.trigrama:
-            est.trigrama = trigrama
+            res_tri_dup = await db.execute(
+                select(Estabelecimento.id).where(Estabelecimento.trigrama == trigrama)
+            )
+            if not res_tri_dup.scalars().first():
+                est.trigrama = trigrama
+
+        res_todos_codigos = await db.execute(select(CartaoFisico.codigo_identificador))
+        codigos_em_uso = {(cod or "").strip().upper() for cod in res_todos_codigos.scalars().all()}
 
         migrados = False
         for c in cartoes:
@@ -501,25 +508,20 @@ async def listar_comandas_genericas(
             if not tri_existente and tipo_existente in ("CMD", "USR"):
                 codigo_antigo = c.codigo_identificador
                 novo_codigo = f"{trigrama}-{codigo_antigo.strip().upper()}"
-                res_dup = await db.execute(
-                    select(CartaoFisico.id).where(CartaoFisico.codigo_identificador == novo_codigo)
-                )
-                if res_dup.scalars().first():
-                    # Se o código alvo já existe (ex.: lote novo gerado antes), atribui próximo sequencial livre
+                if novo_codigo in codigos_em_uso:
                     prefixo_tipo = f"{trigrama}-{tipo_existente}"
-                    res_seq = await db.execute(
-                        select(CartaoFisico.codigo_identificador).where(
-                            CartaoFisico.codigo_identificador.like(f"{prefixo_tipo}-%")
-                        )
-                    )
-                    maior_seq = 0
                     padrao_seq = re.compile(rf"^{re.escape(prefixo_tipo)}-(\d+)$")
-                    for cod_ex in res_seq.scalars().all():
-                        m = padrao_seq.match((cod_ex or "").upper())
+                    maior_seq = 0
+                    for cod_ex in codigos_em_uso:
+                        m = padrao_seq.match(cod_ex)
                         if m:
                             maior_seq = max(maior_seq, int(m.group(1)))
-                    novo_codigo = f"{prefixo_tipo}-{maior_seq + 1:04d}"
+                    seq = maior_seq + 1
+                    while f"{prefixo_tipo}-{seq:04d}" in codigos_em_uso:
+                        seq += 1
+                    novo_codigo = f"{prefixo_tipo}-{seq:04d}"
 
+                codigos_em_uso.add(novo_codigo)
                 c.codigo_identificador = novo_codigo
                 db.add(c)
                 res_com = await db.execute(
