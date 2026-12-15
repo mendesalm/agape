@@ -67,6 +67,7 @@ export function EquipeTaverna() {
   const [operadorQrModal, setOperadorQrModal] = useState<Operador | null>(null);
   const [regerandoQr, setRegerandoQr] = useState(false);
   const [orientacaoCracha, setOrientacaoCracha] = useState<'retrato' | 'paisagem'>('retrato');
+  const [papelCracha, setPapelCracha] = useState<'etiqueta' | 'a4'>('etiqueta');
 
   const handleImprimirCrachaOperador = () => {
     if (!operadorQrModal) return;
@@ -84,6 +85,9 @@ export function EquipeTaverna() {
         : 'OPERADOR';
     const codigo = operadorQrModal.codigo_qr_operador || `OPR-${operadorQrModal.id}`;
     const isPaisagem = orientacaoCracha === 'paisagem';
+    const isEtiqueta = papelCracha === 'etiqueta';
+    const larguraMm = isPaisagem ? 80 : 50;
+    const alturaMm = isPaisagem ? 50 : 80;
 
     win.document.write(`
       <!doctype html>
@@ -92,15 +96,21 @@ export function EquipeTaverna() {
           <meta charset="utf-8" />
           <title>Crachá QR — ${operadorQrModal.nome}</title>
           <style>
-            @page { size: A4 portrait; margin: 15mm; }
+            @page { size: ${isEtiqueta ? `${larguraMm}mm ${alturaMm}mm` : 'A4 portrait'}; margin: ${isEtiqueta ? '1mm' : '15mm'}; }
             * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-            body { margin: 0; padding: 10mm; background: #fff; color: #0f172a; display: flex; justify-content: center; }
+            html, body {
+              margin: 0;
+              padding: ${isEtiqueta ? '0' : '10mm'};
+              background: #fff;
+              color: #0f172a;
+              ${isEtiqueta ? '' : 'display: flex; justify-content: center;'}
+            }
             .badge {
-              width: ${isPaisagem ? '80mm' : '50mm'};
-              height: ${isPaisagem ? '50mm' : '80mm'};
-              border: 1px dashed #64748b;
-              border-radius: 6px;
-              padding: ${isPaisagem ? '3mm 4mm' : '3.5mm 3mm'};
+              width: ${isEtiqueta ? larguraMm - 2 : larguraMm}mm;
+              height: ${isEtiqueta ? alturaMm - 2 : alturaMm}mm;
+              border: ${isEtiqueta ? 'none' : '1px dashed #64748b'};
+              border-radius: ${isEtiqueta ? '0' : '6px'};
+              padding: ${isPaisagem ? '2.5mm 3.5mm' : '3mm 2.5mm'};
               display: flex;
               flex-direction: ${isPaisagem ? 'row' : 'column'};
               align-items: center;
@@ -108,6 +118,7 @@ export function EquipeTaverna() {
               gap: ${isPaisagem ? '3mm' : '0'};
               text-align: center;
               background: #fff;
+              overflow: hidden;
             }
             .info-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; ${isPaisagem ? 'width: 34mm;' : ''} }
             .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; ${isPaisagem ? 'flex: 1;' : ''} }
@@ -827,6 +838,31 @@ export function EquipeTaverna() {
                 }`}
               >
                 80×50mm (Paisagem)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setPapelCracha('etiqueta')}
+                className={`py-1.5 rounded-lg text-[11px] font-bold transition ${
+                  papelCracha === 'etiqueta'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Papel: Etiqueta Exata
+              </button>
+              <button
+                type="button"
+                onClick={() => setPapelCracha('a4')}
+                className={`py-1.5 rounded-lg text-[11px] font-bold transition ${
+                  papelCracha === 'a4'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Papel: Folha A4
               </button>
             </div>
 
