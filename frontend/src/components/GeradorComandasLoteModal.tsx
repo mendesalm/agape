@@ -30,6 +30,8 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'50x80' | '80x50' | '50x30' | '40x30'>('50x80');
   const [incluirLogo, setIncluirLogo] = useState<boolean>(true);
   const [logoUrl, setLogoUrl] = useState<string>('/logo-comanda-taverna.png');
+  const [inicioImprimir, setInicioImprimir] = useState<number>(1);
+  const [qtdImprimir, setQtdImprimir] = useState<string>('');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -63,6 +65,12 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   if (!isOpen) return null;
 
   const listaParaExibir = loteRecente ?? cartoes;
+  const offsetImpressao = Math.max(0, (inicioImprimir || 1) - 1);
+  const qtdLimitada = Number(qtdImprimir);
+  const listaParaImprimir =
+    qtdImprimir.trim() !== '' && qtdLimitada > 0
+      ? listaParaExibir.slice(offsetImpressao, offsetImpressao + qtdLimitada)
+      : listaParaExibir.slice(offsetImpressao);
 
   const handleGerarLote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,10 +187,10 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   };
 
   const handleExportarCsvNiimbot = () => {
-    if (listaParaExibir.length === 0) return;
+    if (listaParaImprimir.length === 0) return;
     const linhas = [
       'codigo,titulo,subtitulo',
-      ...listaParaExibir.map(
+      ...listaParaImprimir.map(
         (c) => `"${c.codigo_identificador}","Taverna 33","Comanda Reutilizável"`
       ),
     ];
@@ -201,7 +209,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
 
   const handleImprimirEtiquetasNiimbot = () => {
     const area = document.getElementById('lote-qr-print-area');
-    if (!area || listaParaExibir.length === 0) return;
+    if (!area || listaParaImprimir.length === 0) return;
     const win = window.open('', '_blank', 'width=540,height=600');
     if (!win) {
       alert('Permita pop-ups para gerar o PDF de etiquetas Niimbot.');
@@ -417,6 +425,28 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               <Download size={13} />
               CSV Niimbot
             </button>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px]">
+              <span className="text-slate-400">Do nº</span>
+              <input
+                type="number"
+                min={1}
+                max={Math.max(1, listaParaExibir.length)}
+                value={inicioImprimir}
+                onChange={(e) => setInicioImprimir(Math.max(1, Number(e.target.value) || 1))}
+                className="w-12 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center"
+                title="Posição inicial da lista para imprimir"
+              />
+              <span className="text-slate-400">Qtd</span>
+              <input
+                type="number"
+                min={1}
+                placeholder="Todas"
+                value={qtdImprimir}
+                onChange={(e) => setQtdImprimir(e.target.value)}
+                className="w-16 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center placeholder-slate-500"
+                title="Quantidade exata de etiquetas a imprimir (vazio = todas)"
+              />
+            </div>
             <div className="flex items-center rounded-xl bg-white/5 border border-white/10 overflow-hidden">
               <select
                 value={tamanhoEtiqueta}
@@ -432,22 +462,22 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               <button
                 type="button"
                 onClick={handleImprimirEtiquetasNiimbot}
-                disabled={listaParaExibir.length === 0}
+                disabled={listaParaImprimir.length === 0}
                 className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center gap-1.5"
                 title="Gerar PDF paginado 1 etiqueta por página para NIIMBOT B2 Pro"
               >
                 <Tag size={13} />
-                Niimbot PDF
+                Niimbot PDF ({listaParaImprimir.length})
               </button>
             </div>
             <button
               type="button"
               onClick={handleImprimirFolhaA4}
-              disabled={listaParaExibir.length === 0}
+              disabled={listaParaImprimir.length === 0}
               className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-black flex items-center gap-1.5"
             >
               <Printer size={14} />
-              Folha A4 ({listaParaExibir.length})
+              Folha A4 ({listaParaImprimir.length})
             </button>
           </div>
         </div>
@@ -507,7 +537,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
 
           {/* Área oculta formatada para impressão A4 / Niimbot limpa */}
           <div id="lote-qr-print-area" className="hidden">
-            {listaParaExibir.map((c) => (
+            {listaParaImprimir.map((c) => (
               <div key={`print-${c.id}`} className="card">
                 {incluirLogo && (
                   <div className="logo-box">
