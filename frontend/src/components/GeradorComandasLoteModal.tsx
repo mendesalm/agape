@@ -175,7 +175,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
     const linhas = [
       'codigo,titulo,subtitulo',
       ...listaParaExibir.map(
-        (c) => `"${c.codigo_identificador}","E-Sigma Taverna","Comanda Reutilizável"`
+        (c) => `"${c.codigo_identificador}","Taverna 33","Comanda Reutilizável"`
       ),
     ];
     const blob = new Blob(['\uFEFF' + linhas.join('\r\n')], {
@@ -469,7 +469,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
                   )}
                   <div className="flex flex-col items-center">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                      E-Sigma Taverna
+                      Taverna 33
                     </span>
                     <QRCode value={c.codigo_identificador} size={84} level="M" />
                     <span className="mt-1.5 font-mono font-black text-xs text-slate-900">
@@ -502,7 +502,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
                   </div>
                 )}
                 <div className="qr-col">
-                  <div className="brand">E-Sigma Taverna</div>
+                  <div className="brand">Taverna 33</div>
                   <QRCode value={c.codigo_identificador} size={110} level="M" />
                   <div className="code">{c.codigo_identificador}</div>
                   <div className="hint">Comanda Reutilizável</div>
