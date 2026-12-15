@@ -382,11 +382,15 @@ async def gerar_lote_comandas_genericas(
     `CORINGA_TEMPORARIO` com status `DISPONIVEL`), ex.: `CMD-0001` a `CMD-0200`.
     """
     tenant_id = usuario_atual.tenant_id
+    if not tenant_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Selecione uma loja/estabelecimento antes de gerar comandas genéricas.",
+        )
     prefixo = _normalizar_prefixo_lote(dados.prefixo)
 
     res_exist = await db.execute(
         select(CartaoFisico.codigo_identificador).where(
-            CartaoFisico.tenant_id == tenant_id,
             CartaoFisico.codigo_identificador.like(f"{prefixo}-%"),
         )
     )
@@ -428,7 +432,7 @@ async def gerar_lote_comandas_genericas(
                 id=c.id,
                 codigo_identificador=c.codigo_identificador,
                 status=c.status.value,
-                criado_em=c.criado_em,
+                criado_em=c.data_cadastro,
             )
             for c in novos_cartoes
         ],
@@ -457,7 +461,7 @@ async def listar_comandas_genericas(
             id=c.id,
             codigo_identificador=c.codigo_identificador,
             status=c.status.value,
-            criado_em=c.criado_em,
+            criado_em=c.data_cadastro,
         )
         for c in cartoes
     ]
