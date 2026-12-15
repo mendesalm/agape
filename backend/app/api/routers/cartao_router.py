@@ -499,24 +499,39 @@ async def listar_comandas_genericas(
         for c in cartoes:
             tri_existente, tipo_existente, _ = extrair_trigrama_codigo(c.codigo_identificador or "")
             if not tri_existente and tipo_existente in ("CMD", "USR"):
-                novo_codigo = f"{trigrama}-{c.codigo_identificador.strip().upper()}"
+                codigo_antigo = c.codigo_identificador
+                novo_codigo = f"{trigrama}-{codigo_antigo.strip().upper()}"
                 res_dup = await db.execute(
                     select(CartaoFisico.id).where(CartaoFisico.codigo_identificador == novo_codigo)
                 )
-                if not res_dup.scalars().first():
-                    codigo_antigo = c.codigo_identificador
-                    c.codigo_identificador = novo_codigo
-                    db.add(c)
-                    res_com = await db.execute(
-                        select(Comanda).where(
-                            Comanda.tenant_id == usuario_atual.tenant_id,
-                            Comanda.identificador_cartao == codigo_antigo,
+                if res_dup.scalars().first():
+                    # Se o código alvo já existe (ex.: lote novo gerado antes), atribui próximo sequencial livre
+                    prefixo_tipo = f"{trigrama}-{tipo_existente}"
+                    res_seq = await db.execute(
+                        select(CartaoFisico.codigo_identificador).where(
+                            CartaoFisico.codigo_identificador.like(f"{prefixo_tipo}-%")
                         )
                     )
-                    for com in res_com.scalars().all():
-                        com.identificador_cartao = novo_codigo
-                        db.add(com)
-                    migrados = True
+                    maior_seq = 0
+                    padrao_seq = re.compile(rf"^{re.escape(prefixo_tipo)}-(\d+)$")
+                    for cod_ex in res_seq.scalars().all():
+                        m = padrao_seq.match((cod_ex or "").upper())
+                        if m:
+                            maior_seq = max(maior_seq, int(m.group(1)))
+                    novo_codigo = f"{prefixo_tipo}-{maior_seq + 1:04d}"
+
+                c.codigo_identificador = novo_codigo
+                db.add(c)
+                res_com = await db.execute(
+                    select(Comanda).where(
+                        Comanda.tenant_id == usuario_atual.tenant_id,
+                        Comanda.identificador_cartao == codigo_antigo,
+                    )
+                )
+                for com in res_com.scalars().all():
+                    com.identificador_cartao = novo_codigo
+                    db.add(com)
+                migrados = True
         if migrados:
             await db.commit()
             for c in cartoes:
