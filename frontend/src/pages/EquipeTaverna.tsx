@@ -67,6 +67,75 @@ export function EquipeTaverna() {
   const [operadorQrModal, setOperadorQrModal] = useState<Operador | null>(null);
   const [regerandoQr, setRegerandoQr] = useState(false);
 
+  const handleImprimirCrachaOperador = () => {
+    if (!operadorQrModal) return;
+    const svgBox = document.getElementById('cracha-qr-svg-box');
+    if (!svgBox) return;
+    const win = window.open('', '_blank', 'width=520,height=720');
+    if (!win) {
+      alert('Permita pop-ups para abrir a visualização de impressão do crachá.');
+      return;
+    }
+    const logoAbs = `${window.location.origin}/logo-comanda-taverna.png`;
+    const cargoLabel =
+      operadorQrModal.cargo === 'SUPERADMIN' || operadorQrModal.cargo === 'WEBMASTER'
+        ? 'SUPERVISOR'
+        : 'OPERADOR';
+    const codigo = operadorQrModal.codigo_qr_operador || `OPR-${operadorQrModal.id}`;
+
+    win.document.write(`
+      <!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8" />
+          <title>Crachá QR — ${operadorQrModal.nome}</title>
+          <style>
+            @page { size: A4 portrait; margin: 15mm; }
+            * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+            body { margin: 0; padding: 10mm; background: #fff; color: #0f172a; display: flex; justify-content: center; }
+            .badge {
+              width: 50mm;
+              height: 80mm;
+              border: 1px dashed #64748b;
+              border-radius: 6px;
+              padding: 3.5mm 3mm;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: space-between;
+              text-align: center;
+              background: #fff;
+            }
+            .logo { max-height: 22mm; max-width: 32mm; object-fit: contain; }
+            .brand { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569; }
+            .nome { font-size: 9.5pt; font-weight: 800; color: #0f172a; line-height: 1.15; }
+            .cargo { font-size: 7pt; font-weight: 700; color: #4f46e5; letter-spacing: 0.08em; text-transform: uppercase; }
+            .qr svg { width: 28mm !important; height: 28mm !important; }
+            .code { font-size: 9.5pt; font-weight: 800; font-family: monospace; color: #0f172a; }
+          </style>
+        </head>
+        <body>
+          <div class="badge">
+            <img src="${logoAbs}" alt="Taverna 33" class="logo" />
+            <div>
+              <div class="brand">Taverna 33</div>
+              <div class="nome">${operadorQrModal.nome}</div>
+              <div class="cargo">${cargoLabel}</div>
+            </div>
+            <div class="qr">${svgBox.innerHTML}</div>
+            <div class="code">${codigo}</div>
+          </div>
+          <script>
+            window.onload = function() {
+              setTimeout(function() { window.print(); }, 250);
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   const regerarQrOperador = async (op: Operador) => {
     if (!confirm(`Regerar o QR Code de "${op.nome}"? O crachá anterior deixará de funcionar.`)) return;
     try {
@@ -715,7 +784,7 @@ export function EquipeTaverna() {
               <p className="text-xs text-gray-500">{operadorQrModal.cargo}</p>
             </div>
 
-            <div className="inline-flex p-4 rounded-2xl bg-white border-2 border-gray-200 shadow-inner">
+            <div id="cracha-qr-svg-box" className="inline-flex p-4 rounded-2xl bg-white border-2 border-gray-200 shadow-inner">
               <QRCode value={operadorQrModal.codigo_qr_operador || `OPR-${operadorQrModal.id}`} size={180} />
             </div>
 
@@ -739,7 +808,7 @@ export function EquipeTaverna() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handleImprimirCrachaOperador}
                 className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
               >
                 Imprimir
