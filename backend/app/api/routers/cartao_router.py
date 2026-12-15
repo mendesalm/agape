@@ -547,3 +547,31 @@ async def listar_comandas_genericas(
         )
         for c in cartoes
     ]
+
+
+@router.delete("/lote/resetar")
+async def resetar_comandas_genericas(
+    usuario_atual: Usuario = Depends(obter_usuario_logado),
+    db: AsyncSession = Depends(obter_sessao),
+):
+    """
+    Remove todas as comandas genéricas que NÃO estão em uso (status != EM_USO)
+    para permitir regenerar a numeração do zero com o trigrama oficial da Loja.
+    """
+    if (usuario_atual.cargo or "").upper() not in ("SUPERADMIN", "WEBMASTER"):
+        raise HTTPException(status_code=403, detail="Apenas Webmaster ou SuperAdmin pode resetar o lote.")
+    if not usuario_atual.tenant_id:
+        raise HTTPException(status_code=400, detail="Selecione uma loja/estabelecimento.")
+
+    res = await db.execute(
+        select(CartaoFisico).where(
+            CartaoFisico.tenant_id == usuario_atual.tenant_id,
+            CartaoFisico.status != StatusCartaoFisico.EM_USO,
+        )
+    )
+    removiveis = res.scalars().all()
+    qtd = len(removiveis)
+    for c in removiveis:
+        await db.delete(c)
+    await db.commit()
+    return {"ok": True, "removidos": qtd}

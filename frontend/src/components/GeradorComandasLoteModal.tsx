@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
-import { Download, Image as ImageIcon, Printer, QrCode, RefreshCw, Sparkles, Tag, X } from 'lucide-react';
+import { Download, Image as ImageIcon, Printer, QrCode, RefreshCw, Sparkles, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../services/api';
 import { PREFIXOS_COMANDA_ENUM, type PrefixoComandaEnum } from '../services/barcodeRouter';
 
@@ -30,8 +30,10 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
   const [tamanhoEtiqueta, setTamanhoEtiqueta] = useState<'50x80' | '80x50' | '50x30' | '40x30'>('50x80');
   const [incluirLogo, setIncluirLogo] = useState<boolean>(true);
   const [logoUrl, setLogoUrl] = useState<string>('/logo-comanda-taverna.png');
-  const [inicioImprimir, setInicioImprimir] = useState<number>(1);
-  const [qtdImprimir, setQtdImprimir] = useState<string>('');
+  const [inicioImprimir, setInicioImprimir] = useState<string>('');
+  const [fimImprimir, setFimImprimir] = useState<string>('');
+  const [filtroTipoLista, setFiltroTipoLista] = useState<'TODOS' | 'CMD' | 'USR'>('TODOS');
+  const [resetando, setResetando] = useState<boolean>(false);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -64,13 +66,57 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
 
   if (!isOpen) return null;
 
-  const listaParaExibir = loteRecente ?? cartoes;
-  const offsetImpressao = Math.max(0, (inicioImprimir || 1) - 1);
-  const qtdLimitada = Number(qtdImprimir);
-  const listaParaImprimir =
-    qtdImprimir.trim() !== '' && qtdLimitada > 0
-      ? listaParaExibir.slice(offsetImpressao, offsetImpressao + qtdLimitada)
-      : listaParaExibir.slice(offsetImpressao);
+  const extrairNumeroCodigo = (codigo: string): number | null => {
+    const m = (codigo || '').match(/-(\d+)$/);
+    return m ? parseInt(m[1], 10) : null;
+  };
+
+  const extrairTipoCodigo = (codigo: string): string => {
+    const upper = (codigo || '').toUpperCase();
+    if (upper.includes('-USR-') || upper.startsWith('USR-')) return 'USR';
+    if (upper.includes('-CMD-') || upper.startsWith('CMD-')) return 'CMD';
+    return 'OUTRO';
+  };
+
+  const listaBase = loteRecente ?? cartoes;
+  const listaFiltradaTipo = listaBase.filter(
+    (c) => filtroTipoLista === 'TODOS' || extrairTipoCodigo(c.codigo_identificador) === filtroTipoLista
+  );
+
+  const numIni = inicioImprimir.trim() !== '' ? Number(inicioImprimir) : null;
+  const numFim = fimImprimir.trim() !== '' ? Number(fimImprimir) : null;
+
+  const listaParaExibir = listaFiltradaTipo.filter((c, idx) => {
+    const num = extrairNumeroCodigo(c.codigo_identificador) ?? idx + 1;
+    if (numIni !== null && !Number.isNaN(numIni) && num < numIni) return false;
+    if (numFim !== null && !Number.isNaN(numFim) && num > numFim) return false;
+    return true;
+  });
+  const listaParaImprimir = listaParaExibir;
+
+  const handleResetarLote = async () => {
+    if (
+      !confirm(
+        'Deseja remover todas as comandas genéricas livres (não em uso) para gerar novamente do 0001?'
+      )
+    ) {
+      return;
+    }
+    try {
+      setResetando(true);
+      setErro(null);
+      const res = await api.delete('/cartoes/lote/resetar');
+      setLoteRecente(null);
+      setInicioImprimir('');
+      setFimImprimir('');
+      setMensagem(`${res.data?.removidos ?? 0} comandas livres removidas. Você já pode gerar um novo lote!`);
+      await carregarExistentes();
+    } catch (err: any) {
+      setErro(err.response?.data?.detail || 'Erro ao resetar comandas.');
+    } finally {
+      setResetando(false);
+    }
+  };
 
   const handleGerarLote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -425,26 +471,47 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               <Download size={13} />
               CSV Niimbot
             </button>
+            <button
+              type="button"
+              onClick={handleResetarLote}
+              disabled={resetando || cartoes.length === 0}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 border border-rose-400/40 text-rose-300 text-xs font-bold flex items-center gap-1.5"
+              title="Apagar comandas livres (não em uso) para gerar do zero"
+            >
+              <Trash2 size={13} />
+              {resetando ? 'Resetando...' : 'Resetar Lote'}
+            </button>
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px]">
-              <span className="text-slate-400">Do nº</span>
+              <select
+                value={filtroTipoLista}
+                onChange={(e) => setFiltroTipoLista(e.target.value as 'TODOS' | 'CMD' | 'USR')}
+                className="bg-transparent text-cyan-200 font-mono font-bold focus:outline-none"
+                title="Filtrar por tipo de QR"
+              >
+                <option value="TODOS" className="bg-[#0f131c]">Tipo: Todos</option>
+                <option value="CMD" className="bg-[#0f131c]">Tipo: CMD</option>
+                <option value="USR" className="bg-[#0f131c]">Tipo: USR</option>
+              </select>
+              <span className="text-slate-500">|</span>
+              <span className="text-slate-400">De</span>
               <input
                 type="number"
                 min={1}
-                max={Math.max(1, listaParaExibir.length)}
+                placeholder="1"
                 value={inicioImprimir}
-                onChange={(e) => setInicioImprimir(Math.max(1, Number(e.target.value) || 1))}
-                className="w-12 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center"
-                title="Posição inicial da lista para imprimir"
+                onChange={(e) => setInicioImprimir(e.target.value)}
+                className="w-14 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center placeholder-slate-500"
+                title="Numeração inicial (ex.: 1)"
               />
-              <span className="text-slate-400">Qtd</span>
+              <span className="text-slate-400">Até</span>
               <input
                 type="number"
                 min={1}
-                placeholder="Todas"
-                value={qtdImprimir}
-                onChange={(e) => setQtdImprimir(e.target.value)}
-                className="w-16 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center placeholder-slate-500"
-                title="Quantidade exata de etiquetas a imprimir (vazio = todas)"
+                placeholder="Fim"
+                value={fimImprimir}
+                onChange={(e) => setFimImprimir(e.target.value)}
+                className="w-14 px-1.5 py-0.5 rounded bg-[#181f30] border border-white/10 text-white font-mono text-center placeholder-slate-500"
+                title="Numeração final (ex.: 9)"
               />
             </div>
             <div className="flex items-center rounded-xl bg-white/5 border border-white/10 overflow-hidden">
