@@ -66,12 +66,13 @@ export function EquipeTaverna() {
   const [opCargo, setOpCargo] = useState<'OPERADOR_BALCAO' | 'GARCOM' | 'WEBMASTER'>('OPERADOR_BALCAO');
   const [operadorQrModal, setOperadorQrModal] = useState<Operador | null>(null);
   const [regerandoQr, setRegerandoQr] = useState(false);
+  const [orientacaoCracha, setOrientacaoCracha] = useState<'retrato' | 'paisagem'>('retrato');
 
   const handleImprimirCrachaOperador = () => {
     if (!operadorQrModal) return;
     const svgBox = document.getElementById('cracha-qr-svg-box');
     if (!svgBox) return;
-    const win = window.open('', '_blank', 'width=520,height=720');
+    const win = window.open('', '_blank', 'width=560,height=720');
     if (!win) {
       alert('Permita pop-ups para abrir a visualização de impressão do crachá.');
       return;
@@ -82,6 +83,7 @@ export function EquipeTaverna() {
         ? 'SUPERVISOR'
         : 'OPERADOR';
     const codigo = operadorQrModal.codigo_qr_operador || `OPR-${operadorQrModal.id}`;
+    const isPaisagem = orientacaoCracha === 'paisagem';
 
     win.document.write(`
       <!doctype html>
@@ -94,36 +96,43 @@ export function EquipeTaverna() {
             * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
             body { margin: 0; padding: 10mm; background: #fff; color: #0f172a; display: flex; justify-content: center; }
             .badge {
-              width: 50mm;
-              height: 80mm;
+              width: ${isPaisagem ? '80mm' : '50mm'};
+              height: ${isPaisagem ? '50mm' : '80mm'};
               border: 1px dashed #64748b;
               border-radius: 6px;
-              padding: 3.5mm 3mm;
+              padding: ${isPaisagem ? '3mm 4mm' : '3.5mm 3mm'};
               display: flex;
-              flex-direction: column;
+              flex-direction: ${isPaisagem ? 'row' : 'column'};
               align-items: center;
               justify-content: space-between;
+              gap: ${isPaisagem ? '3mm' : '0'};
               text-align: center;
               background: #fff;
             }
-            .logo { max-height: 22mm; max-width: 32mm; object-fit: contain; }
+            .info-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; ${isPaisagem ? 'width: 34mm;' : ''} }
+            .qr-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm; ${isPaisagem ? 'flex: 1;' : ''} }
+            .logo { max-height: ${isPaisagem ? '22mm' : '22mm'}; max-width: ${isPaisagem ? '28mm' : '32mm'}; object-fit: contain; }
             .brand { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569; }
-            .nome { font-size: 9.5pt; font-weight: 800; color: #0f172a; line-height: 1.15; }
+            .nome { font-size: ${isPaisagem ? '8.5pt' : '9.5pt'}; font-weight: 800; color: #0f172a; line-height: 1.15; }
             .cargo { font-size: 7pt; font-weight: 700; color: #4f46e5; letter-spacing: 0.08em; text-transform: uppercase; }
-            .qr svg { width: 28mm !important; height: 28mm !important; }
-            .code { font-size: 9.5pt; font-weight: 800; font-family: monospace; color: #0f172a; }
+            .qr svg { width: ${isPaisagem ? '27mm' : '28mm'} !important; height: ${isPaisagem ? '27mm' : '28mm'} !important; }
+            .code { font-size: ${isPaisagem ? '8.5pt' : '9.5pt'}; font-weight: 800; font-family: monospace; color: #0f172a; }
           </style>
         </head>
         <body>
           <div class="badge">
-            <img src="${logoAbs}" alt="Taverna 33" class="logo" />
-            <div>
-              <div class="brand">Taverna 33</div>
-              <div class="nome">${operadorQrModal.nome}</div>
-              <div class="cargo">${cargoLabel}</div>
+            <div class="info-col">
+              <img src="${logoAbs}" alt="Taverna 33" class="logo" />
+              <div>
+                <div class="brand">Taverna 33</div>
+                <div class="nome">${operadorQrModal.nome}</div>
+                <div class="cargo">${cargoLabel}</div>
+              </div>
             </div>
-            <div class="qr">${svgBox.innerHTML}</div>
-            <div class="code">${codigo}</div>
+            <div class="qr-col">
+              <div class="qr">${svgBox.innerHTML}</div>
+              <div class="code">${codigo}</div>
+            </div>
           </div>
           <script>
             window.onload = function() {
@@ -796,7 +805,32 @@ export function EquipeTaverna() {
               Apresente este QR Code ao leitor do Totem para confirmar lançamentos na comanda ou iniciar o pagamento.
             </p>
 
-            <div className="flex items-center gap-2 pt-2">
+            <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setOrientacaoCracha('retrato')}
+                className={`py-1.5 rounded-lg text-[11px] font-bold transition ${
+                  orientacaoCracha === 'retrato'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                50×80mm (Retrato)
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrientacaoCracha('paisagem')}
+                className={`py-1.5 rounded-lg text-[11px] font-bold transition ${
+                  orientacaoCracha === 'paisagem'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                80×50mm (Paisagem)
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
                 disabled={regerandoQr}
