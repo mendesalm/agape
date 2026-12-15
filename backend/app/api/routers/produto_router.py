@@ -84,6 +84,7 @@ async def sincronizar_produto_catalogo(
     return await servico.sincronizar_produto_com_catalogo_mestre(produto_id)
 
 @router.get("/alertas", response_model=AlertaEstoqueGeral)
+@router.get("/alertas-reposicao", response_model=AlertaEstoqueGeral)
 async def obter_alertas_estoque(
     db: AsyncSession = Depends(obter_sessao),
     usuario: Usuario = Depends(obter_usuario_logado)
