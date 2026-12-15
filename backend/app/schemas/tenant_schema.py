@@ -5,6 +5,7 @@ from app.models.estabelecimento import ModoOperacao
 
 class EstabelecimentoBase(BaseModel):
     nome_fantasia: str = Field(..., max_length=150)
+    trigrama: Optional[str] = Field(None, max_length=6, description="Trigrama identificador (ex: JPJ, T33)")
     numero_loja: Optional[str] = Field(None, max_length=30)
     rito: Optional[str] = Field(None, max_length=80)
     cnpj: Optional[str] = Field(None, max_length=18)
@@ -22,6 +23,7 @@ class EstabelecimentoCreate(EstabelecimentoBase):
 
 class EstabelecimentoUpdate(BaseModel):
     nome_fantasia: Optional[str] = None
+    trigrama: Optional[str] = Field(None, max_length=6)
     cnpj: Optional[str] = None
     logo_url: Optional[str] = None
     modo_operacao: Optional[ModoOperacao] = None

@@ -1,25 +1,25 @@
 export const PREFIXOS_COMANDA_ENUM = [
   { value: 'CMD', label: 'CMD — Comanda Genérica (Padrão)' },
-  { value: 'TAVERNA', label: 'TAVERNA — Cartão Taverna 33' },
   { value: 'USR', label: 'USR — Credencial de Usuário' },
-  { value: 'BARIX', label: 'BARIX — Cartão Barix' },
-  { value: 'BIPFY', label: 'BIPFY — Cartão BipFy' },
 ] as const;
 
 export type PrefixoComandaEnum = (typeof PREFIXOS_COMANDA_ENUM)[number]['value'];
 
 export type BarcodeAction =
-  | { kind: 'CLIENT_OR_COMANDA'; raw: string; code: string }
-  | { kind: 'OPERATOR_ACTION'; raw: string; code: string }
-  | { kind: 'PRE_ORDER'; raw: string; code: string }
-  | { kind: 'PRODUCT'; raw: string; code: string }
-  | { kind: 'ADMIN_ACTION'; raw: string; action: 'MENU' | 'ESTOQUE' | 'REIMPRIMIR' | 'UNKNOWN' }
+  | { kind: 'CLIENT_OR_COMANDA'; raw: string; code: string; trigrama?: string }
+  | { kind: 'OPERATOR_ACTION'; raw: string; code: string; trigrama?: string }
+  | { kind: 'PRE_ORDER'; raw: string; code: string; trigrama?: string }
+  | { kind: 'PRODUCT'; raw: string; code: string; trigrama?: string }
+  | { kind: 'ADMIN_ACTION'; raw: string; action: 'MENU' | 'ESTOQUE' | 'REIMPRIMIR' | 'UNKNOWN'; trigrama?: string }
   | { kind: 'UNKNOWN'; raw: string; code: string };
+
+const TIPOS_ENCADEADOS = new Set(['CMD', 'USR', 'OPR', 'SPV', 'PRD', 'PED', 'ADM']);
 
 /**
  * Roteador unificado de códigos de barras e QR Codes (USB HID ou Câmera).
- * Mantém retrocompatibilidade com QR Codes legados (AGAPE:CLI:*, TAVERNA:CLI:*, BIPFY:*)
- * e suporta o padrão oficial alfanumérico (CMD-*, USR-*, PRD-*, ADM-*, EAN-8/13/UPC).
+ * Suporta o padrão encadeado multitenant `[TRIGRAMA]-[TIPO]-[NÚMERO/TOKEN]`
+ * (ex.: `T33-CMD-0001`, `JPJ-OPR-A1B2C3D4`, `T33-SPV-A1B2C3D4`),
+ * além dos prefixos diretos (`CMD-*`, `USR-*`, `OPR-*`, `SPV-*`, `PED-*`, `PRD-*`, `ADM-*`) e legados.
  */
 export function parseBarcode(rawInput: string): BarcodeAction {
   const raw = (rawInput || '').trim();
@@ -29,31 +29,52 @@ export function parseBarcode(rawInput: string): BarcodeAction {
     return { kind: 'UNKNOWN', raw, code: '' };
   }
 
-  // 1. Ações administrativas (ADM-*)
-  if (upper.startsWith('ADM-')) {
-    const sufixo = upper.slice(4);
-    if (sufixo.includes('MENU')) return { kind: 'ADMIN_ACTION', raw, action: 'MENU' };
-    if (sufixo.includes('ESTOQUE') || sufixo.includes('INV')) {
-      return { kind: 'ADMIN_ACTION', raw, action: 'ESTOQUE' };
-    }
-    if (sufixo.includes('REIMP') || sufixo.includes('PRINT')) {
-      return { kind: 'ADMIN_ACTION', raw, action: 'REIMPRIMIR' };
-    }
-    return { kind: 'ADMIN_ACTION', raw, action: 'UNKNOWN' };
+  // Extrai trigrama caso siga o padrão [TRIGRAMA]-[TIPO]-[RESTO]
+  const partes = upper.split('-');
+  let trigrama: string | undefined;
+  let tipo = '';
+  let restoUpper = '';
+  let restoRaw = raw;
+
+  if (partes.length >= 3 && partes[0].length >= 2 && partes[0].length <= 6 && TIPOS_ENCADEADOS.has(partes[1])) {
+    trigrama = partes[0];
+    tipo = partes[1];
+    restoUpper = partes.slice(2).join('-');
+    const idxSegundoHifen = raw.indexOf('-', raw.indexOf('-') + 1);
+    restoRaw = idxSegundoHifen >= 0 ? raw.slice(idxSegundoHifen + 1).trim() : raw;
+  } else if (partes.length >= 2 && TIPOS_ENCADEADOS.has(partes[0])) {
+    tipo = partes[0];
+    restoUpper = partes.slice(1).join('-');
+    const idxHifen = raw.indexOf('-');
+    restoRaw = idxHifen >= 0 ? raw.slice(idxHifen + 1).trim() : raw;
   }
 
-  // 2. Crachá do Operador (OPR-*) e Pré-Pedido Smartphone (PED-*)
-  if (upper.startsWith('OPR-')) {
-    return { kind: 'OPERATOR_ACTION', raw, code: raw };
-  }
-  if (upper.startsWith('PED-')) {
-    return { kind: 'PRE_ORDER', raw, code: upper };
+  // 1. Ações administrativas (ADM-* ou [TRI]-ADM-*)
+  if (tipo === 'ADM') {
+    if (restoUpper.includes('MENU')) return { kind: 'ADMIN_ACTION', raw, action: 'MENU', trigrama };
+    if (restoUpper.includes('ESTOQUE') || restoUpper.includes('INV')) {
+      return { kind: 'ADMIN_ACTION', raw, action: 'ESTOQUE', trigrama };
+    }
+    if (restoUpper.includes('REIMP') || restoUpper.includes('PRINT')) {
+      return { kind: 'ADMIN_ACTION', raw, action: 'REIMPRIMIR', trigrama };
+    }
+    return { kind: 'ADMIN_ACTION', raw, action: 'UNKNOWN', trigrama };
   }
 
-  // 3. Cliente / Comanda (CMD-*, USR-* ou legados AGAPE:CLI:*, TAVERNA:CLI:*, BIPFY:*)
+  // 2. Crachá do Operador / Supervisor (OPR-*, SPV-* ou [TRI]-OPR-*, [TRI]-SPV-*)
+  if (tipo === 'OPR' || tipo === 'SPV') {
+    return { kind: 'OPERATOR_ACTION', raw, code: raw, trigrama };
+  }
+
+  // 3. Pré-Pedido Smartphone (PED-* ou [TRI]-PED-*)
+  if (tipo === 'PED') {
+    return { kind: 'PRE_ORDER', raw, code: upper, trigrama };
+  }
+
+  // 4. Cliente / Comanda (CMD-*, USR-*, [TRI]-CMD-*, [TRI]-USR-* ou legados)
   if (
-    upper.startsWith('CMD-') ||
-    upper.startsWith('USR-') ||
+    tipo === 'CMD' ||
+    tipo === 'USR' ||
     upper.startsWith('AGAPE:') ||
     upper.startsWith('TAVERNA:') ||
     upper.startsWith('TAVERNA-') ||
@@ -62,12 +83,12 @@ export function parseBarcode(rawInput: string): BarcodeAction {
     upper.startsWith('BARIX:') ||
     upper.startsWith('BARIX-')
   ) {
-    return { kind: 'CLIENT_OR_COMANDA', raw, code: raw };
+    return { kind: 'CLIENT_OR_COMANDA', raw, code: raw, trigrama };
   }
 
-  // 3. Produto (PRD-* ou EAN-8 / EAN-13 / UPC numérico de 8 a 14 dígitos)
-  if (upper.startsWith('PRD-')) {
-    return { kind: 'PRODUCT', raw, code: raw.slice(4).trim() || raw };
+  // 5. Produto (PRD-*, [TRI]-PRD-* ou EAN-8 / EAN-13 / UPC numérico de 8 a 14 dígitos)
+  if (tipo === 'PRD') {
+    return { kind: 'PRODUCT', raw, code: restoRaw || raw, trigrama };
   }
   if (/^\d{8,14}$/.test(raw)) {
     return { kind: 'PRODUCT', raw, code: raw };

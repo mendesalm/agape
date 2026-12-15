@@ -17,6 +17,7 @@ class Estabelecimento(Base):
     id = Column(Integer, primary_key=True, index=True)
     loja_esigma_id = Column(Integer, unique=True, index=True, nullable=True) # ID na tabela 'lojas' do lojas_db
     nome_fantasia = Column(String(100), nullable=False)
+    trigrama = Column(String(6), unique=True, index=True, nullable=True)
     numero_loja = Column(String(20), nullable=True)
     rito = Column(String(50), nullable=True)
     cnpj = Column(String(18), unique=True, index=True, nullable=True)

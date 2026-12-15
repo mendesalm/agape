@@ -10,7 +10,7 @@ import secrets
 from app.core.database import obter_sessao
 from app.api.dependencias import obter_usuario_logado
 from app.core.security import obter_hash_senha
-from app.core.qr_utils import extrair_referencia_qr_cliente
+from app.core.qr_utils import extrair_referencia_qr_cliente, resolver_trigrama_estabelecimento
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CarteiraCliente
 from app.models.estabelecimento import Estabelecimento, ModoOperacao
@@ -95,8 +95,17 @@ class ValidarQrOperadorResponse(BaseModel):
     codigo_qr_operador: str
 
 
-def _gerar_codigo_qr_operador() -> str:
-    return f"OPR-{secrets.token_hex(4).upper()}"
+def _gerar_codigo_qr_operador(trigrama: str = "TAV", cargo: str = "OPERADOR_BALCAO") -> str:
+    tipo = "SPV" if cargo in ("SUPERADMIN", "WEBMASTER") else "OPR"
+    return f"{trigrama}-{tipo}-{secrets.token_hex(4).upper()}"
+
+
+async def _obter_trigrama_tenant(db: AsyncSession, tenant_id: Optional[int]) -> str:
+    if not tenant_id:
+        return "GLB"
+    res = await db.execute(select(Estabelecimento).where(Estabelecimento.id == tenant_id))
+    est = res.scalars().first()
+    return resolver_trigrama_estabelecimento(est, tenant_id)
 
 
 # ==============================================================
@@ -408,10 +417,11 @@ async def listar_operadores_agape(
         query = query.where(Usuario.tenant_id == usuario.tenant_id)
     res = await db.execute(query)
     operadores = res.scalars().all()
+    trigrama = await _obter_trigrama_tenant(db, usuario.tenant_id)
     alterado = False
     for op in operadores:
         if not op.codigo_qr_operador:
-            op.codigo_qr_operador = _gerar_codigo_qr_operador()
+            op.codigo_qr_operador = _gerar_codigo_qr_operador(trigrama, op.cargo)
             db.add(op)
             alterado = True
     if alterado:
@@ -438,6 +448,7 @@ async def cadastrar_operador_agape(
     if res_email.scalars().first():
         raise HTTPException(status_code=400, detail="Já existe um operador/usuário com este e-mail no Ágape.")
 
+    trigrama = await _obter_trigrama_tenant(db, usuario.tenant_id)
     novo_op = Usuario(
         tenant_id=usuario.tenant_id,
         nome=dados.nome.strip(),
@@ -449,7 +460,7 @@ async def cadastrar_operador_agape(
         tipo_vinculo=dados.tipo_vinculo,
         familiar_esigma_id=dados.familiar_esigma_id,
         obreiro_responsavel_id=dados.obreiro_responsavel_id,
-        codigo_qr_operador=_gerar_codigo_qr_operador(),
+        codigo_qr_operador=_gerar_codigo_qr_operador(trigrama, dados.cargo),
         ativo=True
     )
     db.add(novo_op)
@@ -513,7 +524,8 @@ async def regerar_qr_operador(
     if not op or (usuario.tenant_id and op.tenant_id != usuario.tenant_id):
         raise HTTPException(status_code=404, detail="Operador não encontrado.")
 
-    op.codigo_qr_operador = _gerar_codigo_qr_operador()
+    trigrama = await _obter_trigrama_tenant(db, op.tenant_id or usuario.tenant_id)
+    op.codigo_qr_operador = _gerar_codigo_qr_operador(trigrama, op.cargo)
     await db.commit()
     await db.refresh(op)
     return op

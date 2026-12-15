@@ -91,6 +91,8 @@ async def lifespan(app: FastAPI):
                 sync_conn.execute(text(f"ALTER TABLE {tabela_est} ADD COLUMN point_device_id VARCHAR(80) NULL"))
             if "impressora_rede_ip" not in colunas_est:
                 sync_conn.execute(text(f"ALTER TABLE {tabela_est} ADD COLUMN impressora_rede_ip VARCHAR(45) NULL"))
+            if "trigrama" not in colunas_est:
+                sync_conn.execute(text(f"ALTER TABLE {tabela_est} ADD COLUMN trigrama VARCHAR(6) NULL"))
 
         await conn.run_sync(_migrar_colunas_pendentes)
         logger.info("Tabelas do banco de dados sincronizadas.")

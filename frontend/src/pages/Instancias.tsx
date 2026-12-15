@@ -24,6 +24,7 @@ import {
 interface Estabelecimento {
   id: number;
   nome_fantasia: string;
+  trigrama?: string | null;
   cnpj?: string;
   logo_url?: string;
   modo_operacao: 'honesty_market' | 'hibrido' | 'restrito';
@@ -166,6 +167,7 @@ export function Instancias() {
       setSalvando(true);
       await api.put(`/tenants/${estSelecionado.id}`, {
         nome_fantasia: estSelecionado.nome_fantasia,
+        trigrama: estSelecionado.trigrama || undefined,
         cnpj: estSelecionado.cnpj || undefined,
         logo_url: estSelecionado.logo_url || undefined,
         modo_operacao: estSelecionado.modo_operacao,
@@ -634,6 +636,18 @@ export function Instancias() {
                   value={estSelecionado.nome_fantasia} 
                   onChange={e => setEstSelecionado({ ...estSelecionado, nome_fantasia: e.target.value })} 
                   className="w-full px-3.5 py-2.5 border rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500" 
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Trigrama (Prefixo QR: ex. JPJ, T33)</label>
+                <input 
+                  type="text" 
+                  maxLength={6}
+                  placeholder="Ex: T33"
+                  value={estSelecionado.trigrama || ''} 
+                  onChange={e => setEstSelecionado({ ...estSelecionado, trigrama: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} 
+                  className="w-full px-3.5 py-2.5 border rounded-xl text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-blue-500" 
                 />
               </div>
 

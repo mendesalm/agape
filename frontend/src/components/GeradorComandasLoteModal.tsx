@@ -22,6 +22,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
 }) => {
   const [quantidade, setQuantidade] = useState<number>(50);
   const [prefixo, setPrefixo] = useState<PrefixoComandaEnum>('CMD');
+  const [trigramaLoja, setTrigramaLoja] = useState<string>('TAV');
   const [gerando, setGerando] = useState<boolean>(false);
   const [carregando, setCarregando] = useState<boolean>(false);
   const [cartoes, setCartoes] = useState<CartaoLoteItem[]>([]);
@@ -36,8 +37,14 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
     try {
       setCarregando(true);
       setErro(null);
-      const res = await api.get<CartaoLoteItem[]>('/cartoes/lote');
+      const [res, resEst] = await Promise.all([
+        api.get<CartaoLoteItem[]>('/cartoes/lote'),
+        api.get<{ trigrama?: string }>('/tenants/meu-estabelecimento').catch(() => ({ data: { trigrama: 'TAV' } })),
+      ]);
       setCartoes(Array.isArray(res.data) ? res.data : []);
+      if (resEst.data?.trigrama) {
+        setTrigramaLoja(resEst.data.trigrama);
+      }
     } catch (err: any) {
       setErro(err.response?.data?.detail || 'Erro ao carregar comandas genéricas.');
     } finally {
@@ -290,7 +297,9 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
         <form onSubmit={handleGerarLote} className="p-4 sm:p-5 border-b border-white/10 space-y-3 bg-[#101521]">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">Prefixo (Enum)</label>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                Prefixo ({trigramaLoja}-TIPO)
+              </label>
               <select
                 value={prefixo}
                 onChange={(e) => setPrefixo(e.target.value as PrefixoComandaEnum)}
@@ -298,7 +307,7 @@ export const GeradorComandasLoteModal: React.FC<GeradorComandasLoteModalProps> =
               >
                 {PREFIXOS_COMANDA_ENUM.map((item) => (
                   <option key={item.value} value={item.value} className="bg-[#0f131c]">
-                    {item.label}
+                    {trigramaLoja}-{item.value} ({item.label.split('—')[1]?.trim() || item.value})
                   </option>
                 ))}
               </select>

@@ -12,9 +12,11 @@ from app.api.dependencias import obter_usuario_logado
 from app.models.usuario import Usuario
 from app.models.cliente import Cliente, CartaoFisico, VinculoCartaoCliente, StatusCartaoFisico, TipoCartaoFisico, CarteiraCliente
 from app.models.comanda import Comanda, StatusComanda
+from app.models.estabelecimento import Estabelecimento
 from app.schemas.comanda_schema import ComandaResponse
 from loguru import logger
 from app.core.datetime_utils import utc_now
+from app.core.qr_utils import resolver_trigrama_estabelecimento, extrair_trigrama_codigo
 
 router = APIRouter(prefix="/cartoes", tags=["Gestão de Cartões Coringa & Identificação"])
 
@@ -66,7 +68,17 @@ async def associar_cartao_coringa(
     Registra Nome, CPF, Telefone e Email para auditoria e abre a comanda pós-paga.
     """
     tenant_id = usuario.tenant_id
-    codigo_limpo = dados.codigo_cartao.strip()
+    codigo_limpo = dados.codigo_cartao.strip().upper()
+    trigrama_card, _, _ = extrair_trigrama_codigo(codigo_limpo)
+    if trigrama_card and tenant_id:
+        res_est = await db.execute(select(Estabelecimento).where(Estabelecimento.id == tenant_id))
+        est_atual = res_est.scalars().first()
+        trigrama_atual = resolver_trigrama_estabelecimento(est_atual, tenant_id)
+        if trigrama_card != trigrama_atual:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Cartão '{codigo_limpo}' pertence ao estabelecimento '{trigrama_card}' (atual: '{trigrama_atual}').",
+            )
     cpf_limpo = dados.cliente_cpf.strip().replace(".", "").replace("-", "")
 
     # 1. Busca por CPF ou CIM em agape_clientes (ou sincroniza de obreiros/visitantes no lojas_db)
@@ -223,7 +235,17 @@ async def devolver_cartao_coringa(
     O histórico de auditoria do cliente e da comanda permanece intacto para sempre!
     """
     tenant_id = usuario.tenant_id
-    codigo_limpo = dados.codigo_cartao.strip()
+    codigo_limpo = dados.codigo_cartao.strip().upper()
+    trigrama_card, _, _ = extrair_trigrama_codigo(codigo_limpo)
+    if trigrama_card and tenant_id:
+        res_est = await db.execute(select(Estabelecimento).where(Estabelecimento.id == tenant_id))
+        est_atual = res_est.scalars().first()
+        trigrama_atual = resolver_trigrama_estabelecimento(est_atual, tenant_id)
+        if trigrama_card != trigrama_atual:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Cartão '{codigo_limpo}' pertence ao estabelecimento '{trigrama_card}' (atual: '{trigrama_atual}').",
+            )
 
     # 1. Busca o Cartão Físico
     res_cart = await db.execute(select(CartaoFisico).where(
@@ -359,6 +381,7 @@ class CartaoLoteItemResponse(BaseModel):
 
 
 class GerarLoteCartoesResponse(BaseModel):
+    trigrama: str
     prefixo: str
     quantidade_gerada: int
     primeiro_codigo: str
@@ -387,7 +410,14 @@ async def gerar_lote_comandas_genericas(
             status_code=400,
             detail="Selecione uma loja/estabelecimento antes de gerar comandas genéricas.",
         )
-    prefixo = _normalizar_prefixo_lote(dados.prefixo)
+    res_est = await db.execute(select(Estabelecimento).where(Estabelecimento.id == tenant_id))
+    est = res_est.scalars().first()
+    trigrama = resolver_trigrama_estabelecimento(est, tenant_id)
+    if est and not est.trigrama:
+        est.trigrama = trigrama
+
+    tipo_prefixo = _normalizar_prefixo_lote(dados.prefixo)
+    prefixo = tipo_prefixo if tipo_prefixo.startswith(f"{trigrama}-") else f"{trigrama}-{tipo_prefixo}"
 
     res_exist = await db.execute(
         select(CartaoFisico.codigo_identificador).where(
@@ -423,6 +453,7 @@ async def gerar_lote_comandas_genericas(
         await db.refresh(cartao)
 
     return GerarLoteCartoesResponse(
+        trigrama=trigrama,
         prefixo=prefixo,
         quantidade_gerada=len(novos_cartoes),
         primeiro_codigo=novos_cartoes[0].codigo_identificador,

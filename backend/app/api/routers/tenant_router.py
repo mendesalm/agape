@@ -21,6 +21,7 @@ from app.schemas.tenant_schema import (
 )
 from app.core.security import obter_hash_senha
 from app.core.logger import logger
+from app.core.qr_utils import normalizar_trigrama, resolver_trigrama_estabelecimento
 from app.services.email_service import EmailService
 
 router = APIRouter(prefix="/tenants", tags=["Configurações de Estabelecimento (SaaS)"])
@@ -247,6 +248,28 @@ async def obter_meu_estabelecimento(
         faturamento_total=float(res_fat.scalar() or 0.0)
     )
 
+@router.get("/meu-estabelecimento")
+async def obter_meu_estabelecimento_resumo(
+    db: AsyncSession = Depends(obter_sessao),
+    usuario: Usuario = Depends(obter_usuario_logado),
+):
+    """Retorna resumo do estabelecimento ativo (incluindo trigrama oficial para prefixos)."""
+    if not usuario.tenant_id:
+        return {"id": None, "nome_fantasia": "Sistema Global", "trigrama": "GLB"}
+    res = await db.execute(select(Estabelecimento).where(Estabelecimento.id == usuario.tenant_id))
+    est = res.scalars().first()
+    trigrama = resolver_trigrama_estabelecimento(est, usuario.tenant_id)
+    if est and not est.trigrama:
+        est.trigrama = trigrama
+        await db.commit()
+    return {
+        "id": est.id if est else usuario.tenant_id,
+        "nome_fantasia": est.nome_fantasia if est else f"Loja #{usuario.tenant_id}",
+        "numero_loja": est.numero_loja if est else None,
+        "trigrama": trigrama,
+    }
+
+
 @router.put("/me", response_model=EstabelecimentoResponse)
 async def atualizar_meu_estabelecimento(
     dados: EstabelecimentoUpdate, 
@@ -266,6 +289,8 @@ async def atualizar_meu_estabelecimento(
     atualizacao = dados.model_dump(exclude_unset=True)
     # Webmaster não pode alterar o próprio status de inadimplência
     atualizacao.pop("ativo", None)
+    if "trigrama" in atualizacao:
+        atualizacao["trigrama"] = normalizar_trigrama(atualizacao["trigrama"])
 
     for campo, valor in atualizacao.items():
         setattr(estabelecimento, campo, valor)
@@ -312,6 +337,8 @@ async def atualizar_estabelecimento_por_id(
         raise HTTPException(status_code=404, detail=f"Estabelecimento #{tenant_id} não encontrado.")
 
     atualizacao = dados.model_dump(exclude_unset=True)
+    if "trigrama" in atualizacao:
+        atualizacao["trigrama"] = normalizar_trigrama(atualizacao["trigrama"])
     for campo, valor in atualizacao.items():
         setattr(estabelecimento, campo, valor)
 
